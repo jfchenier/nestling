@@ -79,7 +79,7 @@ impl Hub {
 
     /// What the phones use to reach each other: the built-in relay first, then the configured ones.
     pub fn ice_servers(&self) -> Vec<Value> {
-        self.turn.iter().map(|t| t.ice_server()).chain(self.ice_servers.iter().cloned()).collect()
+        self.turn.iter().filter_map(|t| t.ice_server()).chain(self.ice_servers.iter().cloned()).collect()
     }
 
     fn cameras(&self, family_id: &str) -> Vec<Camera> {
@@ -157,6 +157,11 @@ pub async fn status(State(state): State<AppState>, user: AuthUser, Path(family_i
     Ok(Json(json!({
         "cameras": state.monitor.cameras(&family_id),
         "ice_servers": state.monitor.ice_servers(),
+        // The built-in relay through `/monitor/relay` (TURN over a WebSocket), for the Android app.
+        "relay": state.monitor.turn.as_ref().map(|t| {
+            let (username, credential) = t.credentials();
+            json!({ "path": "/api/v1/monitor/relay", "username": username, "credential": credential })
+        }),
     })))
 }
 
@@ -236,4 +241,12 @@ pub fn ice_servers_from_env() -> anyhow::Result<Vec<Value>> {
         return Ok(list);
     }
     Ok(raw.split(',').map(str::trim).filter(|u| !u.is_empty()).map(|u| json!({ "urls": u })).collect())
+}
+
+/// `GET /monitor/relay`: the built-in TURN relay over a WebSocket (TURN over TCP in binary
+/// messages), so it goes through any reverse proxy on the app's own address. The relay still asks
+/// for the password from `GET /families/{id}/monitor`; this only needs a signed-in account.
+pub async fn relay(State(state): State<AppState>, _user: AuthUser, ws: axum::extract::ws::WebSocketUpgrade) -> AppResult<axum::response::Response> {
+    let turn = state.monitor.turn.clone().ok_or(AppError::NotFound("relay"))?;
+    Ok(ws.max_message_size(MAX_MESSAGE).on_upgrade(move |socket| turn.serve_websocket(socket)))
 }

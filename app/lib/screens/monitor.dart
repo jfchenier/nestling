@@ -46,11 +46,11 @@ class _MonitorScreenState extends State<MonitorScreen> {
     final api = s.api, fid = s.familyId;
     if (api == null || fid == null || s.serverless) return;
     try {
-      final (cams, ice) = await monitorStatus(api, fid);
+      final st = await monitorStatus(api, fid);
       if (!mounted) return;
       setState(() {
-        _cameras = cams;
-        _ice = ice.isNotEmpty;
+        _cameras = st.cameras;
+        _ice = st.worksApart;
         _error = null;
       });
     } on ApiException catch (e) {

@@ -216,11 +216,14 @@ private URL in code, docs, commits or screenshots. Use `nestling.example.com` an
 - [x] **Baby monitor** (`src/monitor.rs`, `tests/monitor.rs`; app `app/lib/monitor/`, `screens/monitor.dart`,
       Home's menu): one phone is the camera, others watch. WebRTC (`flutter_webrtc`) phone to phone; the server
       only relays signalling through in-memory inboxes (`/families/{id}/monitor/peers/{peer}`, SSE + POST;
-      nothing stored), lists a camera while its inbox is open, hands out `NESTLING_ICE_SERVERS`. Away from home: a TURN server built in
-      (`src/turn.rs`, crate `turn` from webrtc-rs; TURN REST passwords from a secret made at start). Owner wants no
-      port opened: `NESTLING_TURN_URL=turns:turn.example.com:443`, Traefik's TCP router ends TLS and forwards to the
-      TCP port (`TcpConn` frames TURN over TCP for the UDP-only server); relays stay at the server's own address.
-      Optional UDP way: `NESTLING_TURN_HOST` + forwarded `3478/udp` and `_RELAY_PORTS` (public IP re-resolved every 5 min). Server mode
+      nothing stored), lists a camera while its inbox is open, hands out `NESTLING_ICE_SERVERS`. Away from home: a TURN relay built in
+      (`src/turn.rs`, crate `turn` from webrtc-rs; TURN REST passwords from a secret made at start; relays at the
+      server's own address, nothing published). Owner wants **no port, DNS name or proxy rule**: the relay is on by
+      default and reached through the WebSocket `GET /monitor/relay` (TURN over TCP in binary messages; `StreamConn`
+      frames it for the UDP-only server); the Android app's `RelayBridge` (`app/lib/monitor/relay_bridge*.dart`) gives
+      libwebrtc `turn:127.0.0.1:<port>?transport=tcp` and carries each connection in a WebSocket. Browsers can't, so
+      the web app away from home needs `NESTLING_TURN_PORT` + `NESTLING_TURN_URL` (Traefik TCP router, TLS on 443)
+      or `NESTLING_TURN_HOST` (UDP, ports forwarded). Server mode
       only (serverless says it needs a server). Tested in two headless Chromiums with fake media; not yet
       on real phones (Android camera/mic permissions, speakerphone, screen kept on with `wakelock_plus`).
 - [ ] Home Assistant integration (HACS, `jfchenier/nestling-homeassistant`): logging actions, timers, sensors; in progress.

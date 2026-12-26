@@ -9,9 +9,8 @@ services:
       - nestling-data:/data
     environment:
       RUST_LOG: "nestling=info,tower_http=info"
-      # Baby monitor away from home, through the reverse proxy (README "Baby monitor"; no port to open):
-      # NESTLING_TURN_PORT: "3478"
-      # NESTLING_TURN_URL: "turns:turn.example.com:443"
+      # The baby monitor works away from home with no setting (its relay goes through a WebSocket;
+      # turn on WebSockets in the reverse proxy). For the web app away from home, see README "Baby monitor".
 
 volumes:
   nestling-data:

@@ -1443,7 +1443,34 @@ paths:
                       type: object
                       description: An RTCIceServer (`urls`, optional `username`, `credential`)
                       additionalProperties: true
+                  relay:
+                    type: object
+                    nullable: true
+                    description: The built-in relay through `GET /monitor/relay` (null when `NESTLING_TURN=off`)
+                    properties:
+                      path: { type: string, example: /api/v1/monitor/relay }
+                      username: { type: string, description: Expiry time (Unix seconds) }
+                      credential: { type: string, description: "HMAC-SHA1 of the user name, base64 (TURN REST)" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /monitor/relay:
+    get:
+      tags: [monitor]
+      operationId: monitorRelay
+      summary: The built-in TURN relay over a WebSocket
+      description: |
+        Upgrade to a WebSocket (any signed-in account; the token may also be `?access_token=`). Binary
+        messages carry TURN over TCP (RFC 8656 §11.5: STUN messages and ChannelData padded to 4
+        bytes) both ways, cut anywhere. The relay asks for the password from
+        `GET /families/{id}/monitor` (`relay`). Lets the baby monitor go through any reverse proxy.
+      parameters:
+        - name: access_token
+          in: query
+          schema: { type: string }
+      responses:
+        "101": { description: Switching to the WebSocket }
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
 
   /families/{id}/monitor/peers/{peer}:

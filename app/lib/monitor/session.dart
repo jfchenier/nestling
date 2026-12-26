@@ -16,6 +16,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import '../api/api.dart';
 import 'inbox.dart';
+import 'relay_bridge.dart';
 
 /// A camera listed by the server.
 class MonitorCamera {
@@ -33,12 +34,45 @@ class MonitorCamera {
   final bool audioOnly;
 }
 
-/// The family's cameras and the STUN/TURN servers to use.
-Future<(List<MonitorCamera>, List<Map<String, dynamic>>)> monitorStatus(Api api, String familyId) async {
-  final j = await api.get('/families/$familyId/monitor') as Map<String, dynamic>;
+/// What `GET /families/{id}/monitor` says: the cameras, the STUN/TURN servers, and the server's
+/// own relay through a WebSocket (null when it is off).
+class MonitorStatus {
+  MonitorStatus.fromJson(Map<String, dynamic> j)
+    : cameras = [for (final c in j['cameras'] as List? ?? const []) MonitorCamera.fromJson(c as Map<String, dynamic>)],
+      iceServers = [for (final s in j['ice_servers'] as List? ?? const []) Map<String, dynamic>.from(s as Map)],
+      relay = j['relay'] is Map ? Map<String, dynamic>.from(j['relay'] as Map) : null;
+
+  final List<MonitorCamera> cameras;
+  final List<Map<String, dynamic>> iceServers;
+  final Map<String, dynamic>? relay;
+
+  /// Phones on different networks can still reach each other from this device.
+  bool get worksApart => iceServers.isNotEmpty || (relay != null && !kIsWeb);
+}
+
+Future<MonitorStatus> monitorStatus(Api api, String familyId) async =>
+    MonitorStatus.fromJson(await api.get('/families/$familyId/monitor') as Map<String, dynamic>);
+
+/// The ICE servers for a call: the server's, plus its relay through the WebSocket on Android
+/// (carried by a [RelayBridge], which the caller closes).
+Future<(List<Map<String, dynamic>>, RelayBridge?)> iceFor(Api api, MonitorStatus st) async {
+  final relay = st.relay;
+  if (relay == null || kIsWeb) return (st.iceServers, null);
+  RelayBridge? bridge;
+  try {
+    final base = Uri.parse(api.server);
+    final url = base.replace(scheme: base.scheme == 'https' ? 'wss' : 'ws', path: relay['path'] as String? ?? '/api/v1/monitor/relay');
+    bridge = await RelayBridge.start(url, api.token ?? '');
+  } catch (e) {
+    debugPrint('monitor relay bridge: $e');
+  }
+  if (bridge == null) return (st.iceServers, null);
   return (
-    [for (final c in j['cameras'] as List? ?? const []) MonitorCamera.fromJson(c as Map<String, dynamic>)],
-    [for (final s in j['ice_servers'] as List? ?? const []) Map<String, dynamic>.from(s as Map)],
+    [
+      ...st.iceServers,
+      {'urls': 'turn:127.0.0.1:${bridge.port}?transport=tcp', 'username': relay['username'], 'credential': relay['credential']},
+    ],
+    bridge,
   );
 }
 
@@ -195,6 +229,7 @@ class CameraSession extends ChangeNotifier {
   MediaStream? _stream;
   Signaling? _signal;
   List<Map<String, dynamic>> _ice = const [];
+  RelayBridge? _bridge;
   final _links = <String, _Link>{};
   final _live = <String>{};
   StreamSubscription<(String, Map<String, dynamic>)>? _sub;
@@ -211,7 +246,13 @@ class CameraSession extends ChangeNotifier {
   /// or microphone can't be used (permission refused).
   Future<void> start() async {
     await preview.initialize();
-    _ice = (await monitorStatus(api, familyId)).$2;
+    final (ice, bridge) = await iceFor(api, await monitorStatus(api, familyId));
+    _ice = ice;
+    _bridge = bridge;
+    if (_disposed) {
+      await bridge?.close();
+      return;
+    }
     _stream = await navigator.mediaDevices.getUserMedia({
       'audio': true,
       'video': audioOnly
@@ -320,6 +361,8 @@ class CameraSession extends ChangeNotifier {
     }
     await _stream?.dispose();
     _stream = null;
+    await _bridge?.close();
+    _bridge = null;
   }
 
   @override
@@ -354,6 +397,7 @@ class ViewerSession extends ChangeNotifier {
 
   Signaling? _signal;
   List<Map<String, dynamic>> _ice = const [];
+  RelayBridge? _bridge;
   _Link? _link;
   MediaStream? _remote;
   Timer? _tick;
@@ -364,8 +408,13 @@ class ViewerSession extends ChangeNotifier {
 
   Future<void> start() async {
     await video.initialize();
-    _ice = (await monitorStatus(api, familyId)).$2;
-    if (_disposed) return;
+    final (ice, bridge) = await iceFor(api, await monitorStatus(api, familyId));
+    _ice = ice;
+    _bridge = bridge;
+    if (_disposed) {
+      await bridge?.close();
+      return;
+    }
     if (!kIsWeb) unawaited(Helper.setSpeakerphoneOn(true).catchError((_) {}));
     final signal = _signal = Signaling(api, familyId);
     _sub = signal.messages.listen(_onMessage);
@@ -510,6 +559,7 @@ class ViewerSession extends ChangeNotifier {
       await _sub?.cancel();
       signal?.close();
       await _close();
+      await _bridge?.close();
       await video.dispose();
     }());
     super.dispose();

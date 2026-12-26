@@ -35,6 +35,7 @@ ENV NESTLING_DATABASE_URL=sqlite:///data/nestling.db \
     NESTLING_WEB_DIR=/web
 VOLUME /data
 EXPOSE 8080
-# Baby monitor relay, when NESTLING_TURN_PORT is set (TURN over TCP from the reverse proxy, or UDP).
+# Baby monitor relay on a port of its own, only when NESTLING_TURN_PORT is set (it is otherwise
+# reached through a WebSocket on 8080).
 EXPOSE 3478/tcp 3478/udp
 CMD ["nestling"]

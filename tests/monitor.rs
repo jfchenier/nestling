@@ -140,3 +140,92 @@ async fn camera_and_monitor_find_each_other() {
     let (s, _) = call(&app, Method::POST, &format!("/families/{fid}/monitor/peers/cam-1"), Some(&dad), Some(json!({ "from": "mon-1", "data": {} }))).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
 }
+
+/// The relay through the WebSocket: a TURN allocation over `/api/v1/monitor/relay` with the
+/// password from `/monitor`, the way the Android app's bridge carries libwebrtc's TURN over TCP.
+#[tokio::test]
+async fn relay_through_the_websocket() {
+    use futures::{SinkExt, StreamExt};
+    use stun::{agent::TransactionId, attributes::*, fingerprint::FINGERPRINT, integrity::MessageIntegrity, message::{Message, MessageType, Getter, CLASS_ERROR_RESPONSE, CLASS_REQUEST, CLASS_SUCCESS_RESPONSE, METHOD_ALLOCATE}, textattrs::*};
+    use tokio_tungstenite::tungstenite::{client::IntoClientRequest, Message as Ws};
+    use turn::proto::{relayaddr::RelayedAddress, reqtrans::RequestedTransport, PROTO_UDP};
+
+    let db = connect("sqlite::memory:", 1).await.unwrap();
+    let cfg = nestling::turn::TurnConfig { port: None, urls: vec![], host: None, relay_ports: (34900, 34910), relay_ip: Some([127, 0, 0, 1].into()) };
+    let turn = nestling::turn::Turn::start(cfg).await.unwrap();
+    let state = AppState::new(db, Config { open_registration: true, nara: NaraConfig::default() }).with_monitor(vec![], Some(turn));
+    let app = app(state, None);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let served = app.clone();
+    tokio::spawn(async move { axum::serve(listener, served).await });
+
+    let mom = register(&app, "mom@example.com", "Mom").await;
+    let (_, fam) = call(&app, Method::POST, "/families", Some(&mom), Some(json!({ "name": "Home", "timezone": "UTC" }))).await;
+    let fid = fam["id"].as_str().unwrap();
+    let (_, st) = call(&app, Method::GET, &format!("/families/{fid}/monitor"), Some(&mom), None).await;
+    assert_eq!(st["ice_servers"], json!([]), "{st}");
+    let relay = &st["relay"];
+    assert_eq!(relay["path"], "/api/v1/monitor/relay");
+
+    // Not signed in: refused.
+    let req = format!("ws://{addr}/api/v1/monitor/relay").into_client_request().unwrap();
+    assert!(tokio_tungstenite::connect_async(req).await.is_err());
+
+    let mut req = format!("ws://{addr}/api/v1/monitor/relay").into_client_request().unwrap();
+    req.headers_mut().insert("authorization", format!("Bearer {mom}").parse().unwrap());
+    let (mut ws, _) = tokio_tungstenite::connect_async(req).await.unwrap();
+    let mut roundtrip = async |msg: &Message| -> Message {
+        // Split in two, as a TCP stream may be.
+        let (a, b) = msg.raw.split_at(7);
+        ws.send(Ws::Binary(a.to_vec().into())).await.unwrap();
+        ws.send(Ws::Binary(b.to_vec().into())).await.unwrap();
+        loop {
+            let frame = tokio::time::timeout(Duration::from_secs(5), ws.next()).await.expect("no answer").unwrap().unwrap();
+            if let Ws::Binary(bytes) = frame {
+                let mut res = Message::new();
+                res.raw = bytes.to_vec();
+                res.decode().unwrap();
+                return res;
+            }
+        }
+    };
+
+    let mut msg = Message::new();
+    msg.build(&[
+        Box::new(TransactionId::new()),
+        Box::new(MessageType::new(METHOD_ALLOCATE, CLASS_REQUEST)),
+        Box::new(RequestedTransport { protocol: PROTO_UDP }),
+        Box::new(FINGERPRINT),
+    ])
+    .unwrap();
+    let res = roundtrip(&msg).await;
+    assert_eq!(res.typ.class, CLASS_ERROR_RESPONSE, "asks for the password first");
+    let nonce = Nonce::get_from_as(&res, ATTR_NONCE).unwrap();
+    let realm = Realm::get_from_as(&res, ATTR_REALM).unwrap();
+
+    let allocate = |password: &str| {
+        let user = relay["username"].as_str().unwrap().to_string();
+        let mut msg = Message::new();
+        msg.build(&[
+            Box::new(TransactionId::new()),
+            Box::new(MessageType::new(METHOD_ALLOCATE, CLASS_REQUEST)),
+            Box::new(RequestedTransport { protocol: PROTO_UDP }),
+            Box::new(TextAttribute::new(ATTR_USERNAME, user.clone())),
+            Box::new(realm.clone()),
+            Box::new(nonce.clone()),
+            Box::new(MessageIntegrity::new_long_term_integrity(user, realm.text.clone(), password.to_string())),
+            Box::new(FINGERPRINT),
+        ])
+        .unwrap();
+        msg
+    };
+    let res = roundtrip(&allocate("wrong")).await;
+    assert_eq!(res.typ.class, CLASS_ERROR_RESPONSE, "a wrong password is refused");
+    let res = roundtrip(&allocate(relay["credential"].as_str().unwrap())).await;
+    assert_eq!(res.typ.class, CLASS_SUCCESS_RESPONSE, "{}", res.typ);
+    let mut relayed = RelayedAddress::default();
+    relayed.get_from(&res).unwrap();
+    assert_eq!(relayed.ip, std::net::IpAddr::from([127, 0, 0, 1]));
+    assert!((34900..=34910).contains(&relayed.port), "{}", relayed.port);
+}

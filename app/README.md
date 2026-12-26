@@ -244,7 +244,10 @@ Notes:
 - **Baby monitor** (`lib/monitor/`, `lib/screens/monitor.dart`): `CameraSession` films and listens and
   makes one WebRTC connection per watching phone; `ViewerSession` says hello, answers the camera's
   offer, shows the picture, polls `getStats` for the sound meter and says hello again after a lost
-  connection. Signalling goes through the server's inboxes (`lib/monitor/inbox*.dart`, SSE). Both
+  connection. Signalling goes through the server's inboxes (`lib/monitor/inbox*.dart`, SSE). Away from
+  home on Android, `RelayBridge` (`lib/monitor/relay_bridge_io.dart`) is a local TCP server for libwebrtc's
+  TURN over TCP that carries each connection in a WebSocket to the server's relay (`/api/v1/monitor/relay`);
+  `test/relay_bridge_test.dart` checks it against a running server (`NESTLING_TEST_SERVER`, `NESTLING_TEST_TOKEN`). Both
   screens keep the display on (`wakelock_plus`) and can black it out.
 - **Updates** (`lib/update/`, `AppUpdate.kt`): a release build looks at GitHub's latest release
   (`releases/latest`, so never a pre-release) on start and back in the foreground, at most every

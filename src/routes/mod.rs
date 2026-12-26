@@ -61,6 +61,7 @@ pub fn api() -> Router<AppState> {
         .route("/families/{id}/sync", get(events::sync).post(sync::push))
         .route("/families/{id}/stream", get(insights::stream))
         .route("/families/{id}/monitor", get(crate::monitor::status))
+        .route("/monitor/relay", get(crate::monitor::relay))
         .route(
             "/families/{id}/monitor/peers/{peer}",
             get(crate::monitor::inbox).post(crate::monitor::send).layer(DefaultBodyLimit::max(crate::monitor::MAX_MESSAGE)),
