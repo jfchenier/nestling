@@ -48,7 +48,7 @@ One codebase ([`app/`](app/README.md)) for the browser and Android.
 - **Medicines and reminders** (the bell on Home): medicine schedules that say when the next dose is
   allowed, and reminders like "no feed in 3 hours", on the home screen and, with notifications
   set up, on the phones.
-- **Baby monitor** (Home's menu): leave one phone near the baby as the camera and watch and listen
+- **Baby monitor** (Home's menu, Android): leave one phone near the baby as the camera and watch and listen
   from another phone of the family, with a sound meter and a dimmed screen for the night (or sound
   only), at home or away. Picture and sound go straight from phone to phone (or through your own
   server when they can't); nothing is recorded or kept.
@@ -136,12 +136,9 @@ Use HTTPS (Caddy, Traefik, Nginx Proxy Manager, Tailscale…) before opening it 
 | `NESTLING_OIDC_PROVIDERS` | unset | Several providers at once, e.g. `pocketid,google`; each one's settings are `NESTLING_OIDC_POCKETID_ISSUER`, `…_CLIENT_ID`, `…_CLIENT_SECRET`, `…_NAME`, `…_SCOPES`, `…_SIGNUP` |
 | `NESTLING_PASSWORD_LOGIN` | `true` | `false` turns off signing in with a password (only when single sign-on is set up) |
 | `NESTLING_TURN` | on | `off` turns off the [baby monitor](#baby-monitor)'s built-in relay (reached through a WebSocket on the app's address) |
-| `NESTLING_TURN_PORT` | unset | Also serve the relay (TURN, TCP and UDP) on this port, e.g. `3478`, for the web app away from home |
-| `NESTLING_TURN_URL` | unset | How phones reach that port through the reverse proxy, e.g. `turns:turn.example.com:443` (comma-separated for several) |
-| `NESTLING_TURN_HOST` | unset | Or: a name or IP that reaches the UDP port from outside (ports forwarded on the router) |
-| `NESTLING_TURN_RELAY_PORTS` | `49160-49200` | UDP ports the relays use (forward them only with `NESTLING_TURN_HOST`) |
-| `NESTLING_TURN_RELAY_IP` | this server's address (or `NESTLING_TURN_HOST`'s) | The address relays are announced at |
-| `NESTLING_ICE_SERVERS` | unset | Other STUN/TURN servers for the baby monitor, as comma-separated URLs (`stun:stun.example.com:3478`) or a JSON list of `{"urls", "username", "credential"}`; with neither these nor the relay, both phones must be on the same network |
+| `NESTLING_TURN_RELAY_PORTS` | `49160-49200` | UDP ports the relays use inside the server (nothing to open) |
+| `NESTLING_TURN_RELAY_IP` | this server's address | The address relays are announced at |
+| `NESTLING_ICE_SERVERS` | unset | Other STUN/TURN servers for the baby monitor, as comma-separated URLs (`stun:stun.example.com:3478`) or a JSON list of `{"urls", "username", "credential"}` |
 | `RUST_LOG` | `nestling=info,tower_http=info` | Log level |
 
 ## Running it
@@ -275,44 +272,21 @@ through Google's servers; nothing else leaves your server.
 
 ### Baby monitor
 
-The phones send picture and sound to each other directly (WebRTC); the server introduces them and
-never keeps the video. On the same Wi-Fi nothing needs setting up.
+In the Android app (not the web version). The phones send picture and sound to each other directly
+(WebRTC); the server introduces them and never keeps the video. On the same Wi-Fi nothing needs
+setting up.
 
-**Away from home** (the watching phone on mobile data, say), the Android app goes through a relay
-built into Nestling, carried in a WebSocket on the app's own address: **nothing to set up**, no port,
-DNS name or proxy rule. It works behind Traefik, Caddy, nginx or Nginx Proxy Manager as long as the
-proxy passes WebSockets (in Nginx Proxy Manager, turn on **Websockets Support** for the host). The
-phones only go through the relay when they can't reach each other directly; the relays themselves
-stay inside the server (at its own address, `NESTLING_TURN_RELAY_IP` to choose another), and only
-signed-in family members get a password for them (it changes daily and on every restart).
-`NESTLING_TURN=off` turns the relay off.
+**Away from home** (the watching phone on mobile data, say), the phones go through a relay built into
+Nestling, carried in a WebSocket on the app's own address: **nothing to set up**, no port, DNS name or
+proxy rule. It works behind Traefik, Caddy, nginx or Nginx Proxy Manager as long as the proxy passes
+WebSockets (in Nginx Proxy Manager, turn on **Websockets Support** for the host). The phones only go
+through the relay when they can't reach each other directly; the relays themselves stay inside the
+server (at its own address, `NESTLING_TURN_RELAY_IP` to choose another), and only signed-in family
+members get a password for them (it changes daily and on every restart). `NESTLING_TURN=off` turns
+the relay off; `NESTLING_ICE_SERVERS` adds STUN/TURN servers of your own (e.g. coturn).
 
-The web app can't use the WebSocket relay (a browser can't hand its video calls to it), so on the
-web, watching away from home needs the relay on a port of its own, either:
-
-- **TURN over TLS through the proxy** (no port to open, Traefik): `NESTLING_TURN_PORT=3478`,
-  `NESTLING_TURN_URL=turns:turn.example.com:443`, a DNS record for that name pointing at home (with
-  Cloudflare: DNS only) and a Traefik TCP router that ends TLS and passes the stream on:
-
-  ```yaml
-      labels:
-        - traefik.tcp.routers.nestling-turn.rule=HostSNI(`turn.example.com`)
-        - traefik.tcp.routers.nestling-turn.entrypoints=websecure
-        - traefik.tcp.routers.nestling-turn.tls.certresolver=letsencrypt
-        - traefik.tcp.routers.nestling-turn.service=nestling-turn
-        - traefik.tcp.services.nestling-turn.loadbalancer.server.port=3478
-        # with a second service on the container, name the web app's one too:
-        - traefik.http.routers.nestling.service=nestling
-        - traefik.http.services.nestling.loadbalancer.server.port=8080
-  ```
-- **Straight over UDP**: `NESTLING_TURN_PORT=3478`, `NESTLING_TURN_HOST` = a name that points at
-  home, and `3478/udp` plus `49160-49200/udp` (`NESTLING_TURN_RELAY_PORTS`) published and forwarded
-  on the router; relays are then announced at the home's public address.
-
-You can also give your own STUN/TURN servers (e.g. coturn) in `NESTLING_ICE_SERVERS`.
-On the web, the camera and microphone only work over HTTPS (or on `localhost`).
-The camera phone has to keep the monitor screen open (Android doesn't let apps in the background
-use the camera); dim the screen and keep the phone plugged in.
+The camera phone has to keep the monitor screen open (Android doesn't let apps in the background use
+the camera); dim the screen and keep the phone plugged in.
 
 ### Exporting your data
 

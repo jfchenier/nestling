@@ -241,7 +241,7 @@ Notes:
   favicon, `assets/icon.png`, `mipmap-*/` for Android < 8) are rendered.
 - Plain `http://` servers on the home network are allowed (`usesCleartextTraffic`). Use HTTPS when
   the server is reachable from outside.
-- **Baby monitor** (`lib/monitor/`, `lib/screens/monitor.dart`): `CameraSession` films and listens and
+- **Baby monitor** (`lib/monitor/`, `lib/screens/monitor.dart`; Android only, hidden on the web): `CameraSession` films and listens and
   makes one WebRTC connection per watching phone; `ViewerSession` says hello, answers the camera's
   offer, shows the picture, polls `getStats` for the sound meter and says hello again after a lost
   connection. Signalling goes through the server's inboxes (`lib/monitor/inbox*.dart`, SSE). Away from

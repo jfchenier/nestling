@@ -1,42 +1,31 @@
 //! A TURN relay built into Nestling, for the baby monitor away from home.
 //!
 //! Two phones on different networks (one on mobile data, say) often can't reach each other
-//! directly; then the picture and sound go through this relay on the home server. The phones get
-//! short-lived passwords from `GET /families/{id}/monitor` (the usual "TURN REST" scheme: user
-//! name = expiry time, password = HMAC of it with a secret made at start), so only signed-in
-//! family members can use it. Relays live inside the server, at its own address
-//! (`NESTLING_TURN_RELAY_IP`, else found out), which the phone at home can reach and the far
-//! phone never needs to.
+//! directly; then the picture and sound go through this relay on the home server. It is reached
+//! through the WebSocket `GET /api/v1/monitor/relay` on the app's own address (TURN over TCP in
+//! binary messages), so it passes any reverse proxy with nothing to set up. The Android app
+//! bridges libwebrtc's `turn:127.0.0.1:<port>?transport=tcp` to it
+//! (`app/lib/monitor/relay_bridge.dart`); browsers can't, so the web app has no baby monitor.
 //!
-//! Ways in:
-//! - **The WebSocket** `GET /api/v1/monitor/relay` (on by default; `NESTLING_TURN=off` turns the
-//!   relay off): TURN over TCP carried in binary messages, on the app's own address, so it passes
-//!   any reverse proxy. The Android app bridges libwebrtc's `turn:127.0.0.1:<port>?transport=tcp`
-//!   to it (`app/lib/monitor/relay_bridge.dart`). Browsers can't, so the web app needs one of:
-//! - **TURN over TLS through the proxy** (`NESTLING_TURN_PORT` + `NESTLING_TURN_URL`, e.g.
-//!   `turns:turn.example.com:443`): Traefik's TCP router ends TLS and passes the stream on.
-//! - **Straight over UDP** (`NESTLING_TURN_PORT` + `NESTLING_TURN_HOST`): phones reach the UDP port
-//!   at the home's public address and relays are announced there, so the port and
-//!   `NESTLING_TURN_RELAY_PORTS` are forwarded on the router.
+//! The phones get short-lived passwords from `GET /families/{id}/monitor` (the usual "TURN REST"
+//! scheme: user name = expiry time, password = HMAC of it with a secret made at start), so only
+//! signed-in family members can use it. Relays live inside the server, at its own address
+//! (`NESTLING_TURN_RELAY_IP`, else found out), which the phone at home can reach and the far phone
+//! never needs to. `NESTLING_TURN=off` turns the relay off.
 
 use std::{
     collections::HashMap,
     net::{IpAddr, SocketAddr},
-    sync::{Arc, RwLock},
+    sync::Arc,
     time::Duration,
 };
 
 use anyhow::{anyhow, bail, Context};
 use async_trait::async_trait;
-use serde_json::{json, Value};
-use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
-    net::{TcpListener, UdpSocket},
-    sync::mpsc,
-};
+use tokio::sync::mpsc;
 use turn::{
     auth::{generate_long_term_credentials, LongTermAuthHandler},
-    relay::{relay_range::RelayAddressGeneratorRanges, RelayAddressGenerator},
+    relay::relay_range::RelayAddressGeneratorRanges,
     server::{
         config::{ConnConfig, ServerConfig},
         Server,
@@ -46,57 +35,28 @@ use webrtc_util::{vnet::net::Net, Conn};
 
 /// How long a password handed to a phone works (a night of watching, and then some).
 const CREDENTIAL_LIFETIME: Duration = Duration::from_secs(24 * 3600);
-/// How often the public address is looked up again (home connections change address).
-const RESOLVE_EVERY: Duration = Duration::from_secs(300);
-
 #[derive(Debug, Clone)]
 pub struct TurnConfig {
-    /// Where TURN also listens (TCP and UDP), for `urls` and `host`.
-    pub port: Option<u16>,
-    /// What the phones are told to use through the reverse proxy (`turns:host:443`, …).
-    pub urls: Vec<String>,
-    /// The name (or IP) phones use to reach the UDP port from outside (port-forwarding way).
-    pub host: Option<String>,
     pub relay_ports: (u16, u16),
-    /// The address relays are announced at: the public one (with `host`), else this server's own.
+    /// The address relays are announced at (else this server's own).
     pub relay_ip: Option<IpAddr>,
 }
 
 impl TurnConfig {
-    /// The relay is on unless `NESTLING_TURN=off`. `NESTLING_TURN_PORT` with `NESTLING_TURN_URL`
-    /// (through the reverse proxy) and/or `NESTLING_TURN_HOST` (UDP, forwarded on the router);
-    /// `NESTLING_TURN_RELAY_PORTS` (default 49160-49200), `NESTLING_TURN_RELAY_IP` (alias
-    /// `NESTLING_TURN_PUBLIC_IP`).
+    /// The relay is on unless `NESTLING_TURN=off`; `NESTLING_TURN_RELAY_PORTS` (default
+    /// 49160-49200), `NESTLING_TURN_RELAY_IP`.
     pub fn from_env() -> anyhow::Result<Option<Self>> {
         let var = |k: &str| std::env::var(k).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
         if var("NESTLING_TURN").is_some_and(|v| matches!(v.to_lowercase().as_str(), "off" | "false" | "0" | "no")) {
             return Ok(None);
         }
-        let port = var("NESTLING_TURN_PORT").map(|p| p.parse::<u16>().context("NESTLING_TURN_PORT must be a port number")).transpose()?;
-        let urls: Vec<String> = var("NESTLING_TURN_URL")
-            .map(|u| u.split(',').map(|u| ice_url(u.trim())).collect::<anyhow::Result<_>>())
-            .transpose()?
-            .unwrap_or_default();
-        let host = var("NESTLING_TURN_HOST");
-        if port.is_none() && (!urls.is_empty() || host.is_some()) {
-            bail!("NESTLING_TURN_URL and NESTLING_TURN_HOST need NESTLING_TURN_PORT (where TURN listens)");
-        }
         let relay_ports = parse_range(&var("NESTLING_TURN_RELAY_PORTS").unwrap_or_else(|| "49160-49200".into()))?;
-        let relay_ip = match var("NESTLING_TURN_RELAY_IP").or_else(|| var("NESTLING_TURN_PUBLIC_IP")) {
+        let relay_ip = match var("NESTLING_TURN_RELAY_IP") {
             Some(ip) => Some(ip.parse().context("NESTLING_TURN_RELAY_IP must be an IP address")?),
             None => None,
         };
-        Ok(Some(TurnConfig { port, urls, host, relay_ports, relay_ip }))
+        Ok(Some(TurnConfig { relay_ports, relay_ip }))
     }
-}
-
-/// `turns:turn.example.com:443` → `turns:turn.example.com:443?transport=tcp` (TLS is over TCP).
-fn ice_url(u: &str) -> anyhow::Result<String> {
-    let scheme = u.split(':').next().unwrap_or_default();
-    if !matches!(scheme, "turn" | "turns") || u.len() <= scheme.len() + 1 {
-        bail!("NESTLING_TURN_URL: `{u}` should look like turns:turn.example.com:443");
-    }
-    Ok(if u.contains('?') || scheme == "turn" { u.to_string() } else { format!("{u}?transport=tcp") })
 }
 
 fn parse_range(s: &str) -> anyhow::Result<(u16, u16)> {
@@ -118,61 +78,26 @@ pub struct Turn {
 }
 
 impl Turn {
-    /// Starts the relay: always reachable through [Turn::attach] (the WebSocket), and on
-    /// `config.port` (TCP and UDP) when set.
+    /// Starts the relay, reached through [Turn::serve_websocket].
     pub async fn start(config: TurnConfig) -> anyhow::Result<Arc<Turn>> {
-        let ip = match (config.relay_ip, &config.host) {
-            (Some(ip), _) => ip,
-            (None, Some(host)) => resolve(host).await?,
-            (None, None) => own_ip()?,
+        let ip = match config.relay_ip {
+            Some(ip) => ip,
+            None => own_ip()?,
         };
-        let relay = Arc::new(RwLock::new(ip));
-        if let (None, Some(host)) = (config.relay_ip, config.host.clone()) {
-            let relay = relay.clone();
-            tokio::spawn(async move {
-                loop {
-                    tokio::time::sleep(RESOLVE_EVERY).await;
-                    if let Ok(ip) = resolve(&host).await {
-                        let mut cur = relay.write().unwrap();
-                        if *cur != ip {
-                            tracing::info!("baby monitor relay: public address is now {ip}");
-                            *cur = ip;
-                        }
-                    }
-                }
-            });
-        }
-        let generator = || {
-            Box::new(PublicRelay {
-                public: relay.clone(),
-                inner: RelayAddressGeneratorRanges {
-                    relay_address: IpAddr::from([0, 0, 0, 0]),
+        let streams = StreamConn::new(SocketAddr::new(ip, 0));
+        let secret = crate::util::random_token();
+        let server = Server::new(ServerConfig {
+            conn_configs: vec![ConnConfig {
+                conn: streams.clone(),
+                relay_addr_generator: Box::new(RelayAddressGeneratorRanges {
+                    relay_address: ip,
                     min_port: config.relay_ports.0,
                     max_port: config.relay_ports.1,
                     max_retries: 20,
                     address: "0.0.0.0".into(),
                     net: Arc::new(Net::new(None)),
-                },
-            })
-        };
-        let streams = StreamConn::new(SocketAddr::new(ip, config.port.unwrap_or(0)));
-        let mut conn_configs = vec![ConnConfig { conn: streams.clone(), relay_addr_generator: generator() }];
-        if let Some(port) = config.port {
-            let udp = UdpSocket::bind(("0.0.0.0", port)).await.with_context(|| format!("TURN: can't listen on UDP port {port}"))?;
-            let tcp = TcpListener::bind(("0.0.0.0", port)).await.with_context(|| format!("TURN: can't listen on TCP port {port}"))?;
-            conn_configs.push(ConnConfig { conn: Arc::new(udp), relay_addr_generator: generator() });
-            let streams = streams.clone();
-            tokio::spawn(async move {
-                while let Ok((stream, peer)) = tcp.accept().await {
-                    let _ = stream.set_nodelay(true);
-                    let (read, write) = stream.into_split();
-                    tokio::spawn(streams.clone().serve_tcp(peer, read, write));
-                }
-            });
-        }
-        let secret = crate::util::random_token();
-        let server = Server::new(ServerConfig {
-            conn_configs,
+                }),
+            }],
             realm: "nestling".into(),
             auth_handler: Arc::new(LongTermAuthHandler::new(secret.clone())),
             channel_bind_timeout: Duration::from_secs(0),
@@ -180,42 +105,17 @@ impl Turn {
         })
         .await
         .map_err(|e| anyhow!("TURN: {e}"))?;
-        let extra = match config.port {
-            Some(port) => format!("; also on TCP and UDP {port} for {}", Turn::urls(&config).join(", ")),
-            None => String::new(),
-        };
         tracing::info!(
-            "baby monitor relay (TURN) through /api/v1/monitor/relay, relays at {ip} on UDP {}-{}{extra}",
+            "baby monitor relay (TURN) through /api/v1/monitor/relay, relays at {ip} on UDP {}-{}",
             config.relay_ports.0,
             config.relay_ports.1,
         );
         Ok(Arc::new(Turn { config, secret, streams, _server: server }))
     }
 
-    /// What the phones are told besides the WebSocket: the proxy's address(es), then the UDP way.
-    fn urls(config: &TurnConfig) -> Vec<String> {
-        let mut urls = config.urls.clone();
-        if let (Some(host), Some(port)) = (&config.host, config.port) {
-            let host = if host.contains(':') && !host.starts_with('[') { format!("[{host}]") } else { host.clone() };
-            urls.push(format!("stun:{host}:{port}"));
-            urls.push(format!("turn:{host}:{port}?transport=udp"));
-        }
-        urls
-    }
-
     /// A fresh user name and password for the relay.
     pub fn credentials(&self) -> (String, String) {
         generate_long_term_credentials(&self.secret, CREDENTIAL_LIFETIME).unwrap_or_default()
-    }
-
-    /// The ICE server entry for the proxy or UDP way, with a fresh password (none without them).
-    pub fn ice_server(&self) -> Option<Value> {
-        let urls = Turn::urls(&self.config);
-        if urls.is_empty() {
-            return None;
-        }
-        let (username, credential) = self.credentials();
-        Some(json!({ "urls": urls, "username": username, "credential": credential }))
     }
 
     /// Serves one WebSocket connection: TURN over TCP, in binary messages both ways.
@@ -270,41 +170,6 @@ fn own_ip() -> anyhow::Result<IpAddr> {
     Ok(s.local_addr()?.ip())
 }
 
-async fn resolve(host: &str) -> anyhow::Result<IpAddr> {
-    if let Ok(ip) = host.trim_matches(['[', ']']).parse::<IpAddr>() {
-        return Ok(ip);
-    }
-    let addrs: Vec<SocketAddr> = tokio::net::lookup_host((host, 0)).await.with_context(|| format!("TURN: can't look up {host}"))?.collect();
-    addrs.iter().find(|a| a.is_ipv4()).or(addrs.first()).map(|a| a.ip()).ok_or_else(|| anyhow!("TURN: {host} has no address"))
-}
-
-/// Relays from the port range, announced at the (current) public address.
-struct PublicRelay {
-    public: Arc<RwLock<IpAddr>>,
-    inner: RelayAddressGeneratorRanges,
-}
-
-#[async_trait]
-impl RelayAddressGenerator for PublicRelay {
-    fn validate(&self) -> Result<(), turn::Error> {
-        self.inner.validate()
-    }
-
-    fn supports_family(&self, use_ipv4: bool) -> bool {
-        self.public.read().unwrap().is_ipv4() == use_ipv4
-    }
-
-    async fn allocate_conn(&self, use_ipv4: bool, requested_port: u16) -> Result<(Arc<dyn Conn + Send + Sync>, SocketAddr), turn::Error> {
-        if !self.supports_family(use_ipv4) {
-            return Err(turn::Error::ErrInvalidRequestedFamilyValue);
-        }
-        // The inner generator checks the family of its own (placeholder) address: always IPv4.
-        let (conn, mut addr) = self.inner.allocate_conn(true, requested_port).await?;
-        addr.set_ip(*self.public.read().unwrap());
-        Ok((conn, addr))
-    }
-}
-
 /// Where a connection's frames go: to the TURN server, with the connection's address.
 type Inbox = mpsc::Sender<(Vec<u8>, SocketAddr)>;
 
@@ -338,29 +203,6 @@ impl StreamConn {
 
     fn close(&self, peer: SocketAddr) {
         self.peers.lock().unwrap().remove(&peer);
-    }
-
-    async fn serve_tcp(self: Arc<Self>, _from: SocketAddr, mut read: impl AsyncReadExt + Unpin, mut write: impl AsyncWriteExt + Unpin + Send + 'static) {
-        let (peer, inbox, mut outbox) = self.open();
-        tokio::spawn(async move {
-            while let Some(frame) = outbox.recv().await {
-                if write.write_all(&frame).await.is_err() {
-                    break;
-                }
-            }
-        });
-        let mut buf = Vec::new();
-        let mut chunk = vec![0u8; 16 * 1024];
-        while let Ok(n) = read.read(&mut chunk).await {
-            if n == 0 {
-                break;
-            }
-            buf.extend_from_slice(&chunk[..n]);
-            if !forward_frames(&mut buf, peer, &inbox).await {
-                break;
-            }
-        }
-        self.close(peer);
     }
 }
 
@@ -455,48 +297,5 @@ mod tests {
         assert_eq!(take_frame(&mut bytes).unwrap().unwrap(), vec![0x40, 0x00, 0x00, 0x05, 1, 2, 3, 4, 5]);
         assert!(bytes.is_empty());
         assert!(take_frame(&mut vec![0xff, 0, 0, 0]).is_err());
-    }
-
-    #[test]
-    fn proxy_urls() {
-        assert_eq!(ice_url("turns:turn.example.com:443").unwrap(), "turns:turn.example.com:443?transport=tcp");
-        assert_eq!(ice_url("turn:turn.example.com:3478?transport=tcp").unwrap(), "turn:turn.example.com:3478?transport=tcp");
-        assert!(ice_url("https://turn.example.com").is_err());
-    }
-
-    /// A phone with the handed-out password gets a relay at the public address; a wrong one doesn't.
-    #[tokio::test]
-    async fn relays_with_the_handed_out_password() {
-        use turn::client::{Client, ClientConfig};
-        let cfg = TurnConfig { port: Some(34780), urls: vec![], host: Some("127.0.0.1".into()), relay_ports: (34800, 34810), relay_ip: None };
-        let turn = Turn::start(cfg).await.unwrap();
-        let ice = turn.ice_server().unwrap();
-        assert_eq!(ice["urls"][1], "turn:127.0.0.1:34780?transport=udp");
-        let allocate = |user: String, pass: String| async move {
-            let conn = UdpSocket::bind("127.0.0.1:0").await.unwrap();
-            let client = Client::new(ClientConfig {
-                stun_serv_addr: "127.0.0.1:34780".into(),
-                turn_serv_addr: "127.0.0.1:34780".into(),
-                username: user,
-                password: pass,
-                realm: "nestling".into(),
-                software: String::new(),
-                rto_in_ms: 0,
-                conn: Arc::new(conn),
-                vnet: None,
-            })
-            .await
-            .unwrap();
-            client.listen().await.unwrap();
-            let relay = tokio::time::timeout(Duration::from_secs(10), client.allocate()).await.unwrap();
-            let addr = relay.as_ref().ok().map(|r| r.local_addr().unwrap());
-            client.close().await.ok();
-            addr
-        };
-        let user = ice["username"].as_str().unwrap().to_string();
-        let addr = allocate(user.clone(), ice["credential"].as_str().unwrap().to_string()).await.expect("relay");
-        assert_eq!(addr.ip(), IpAddr::from([127, 0, 0, 1]));
-        assert!((34800..=34810).contains(&addr.port()), "{addr}");
-        assert!(allocate(user, "wrong".into()).await.is_none());
     }
 }

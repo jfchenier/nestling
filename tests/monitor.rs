@@ -151,7 +151,7 @@ async fn relay_through_the_websocket() {
     use turn::proto::{relayaddr::RelayedAddress, reqtrans::RequestedTransport, PROTO_UDP};
 
     let db = connect("sqlite::memory:", 1).await.unwrap();
-    let cfg = nestling::turn::TurnConfig { port: None, urls: vec![], host: None, relay_ports: (34900, 34910), relay_ip: Some([127, 0, 0, 1].into()) };
+    let cfg = nestling::turn::TurnConfig { relay_ports: (34900, 34910), relay_ip: Some([127, 0, 0, 1].into()) };
     let turn = nestling::turn::Turn::start(cfg).await.unwrap();
     let state = AppState::new(db, Config { open_registration: true, nara: NaraConfig::default() }).with_monitor(vec![], Some(turn));
     let app = app(state, None);

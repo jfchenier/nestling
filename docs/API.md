@@ -315,18 +315,16 @@ Feeds and diapers count as daytime by their start time; feed days also carry `br
 
 ## Baby monitor
 
-One phone of a family is the camera, another (or several) watch it. Video and sound go straight from
-phone to phone (WebRTC); the server only passes the few messages they need to connect and stores nothing.
+One phone of a family is the camera, another (or several) watch it (the Android app). Video and sound go
+straight from phone to phone (WebRTC), or through the server's relay when they can't; the server only passes
+the few messages they need to connect and stores nothing.
 Members only (not book viewers or connected apps).
 
 - `GET /families/{id}/monitor` — `{"cameras": [{id, name, user_name, since, audio_only}], "ice_servers": [...], "relay": {...} | null}`.
   `relay` is the server's built-in relay (TURN, on unless `NESTLING_TURN=off`) reached through the WebSocket
   below: `{"path": "/api/v1/monitor/relay", "username": "<expiry, Unix seconds>", "credential": "<HMAC>"}`, a fresh
-  password valid 24 h. `ice_servers`: the same relay on its own port when `NESTLING_TURN_PORT` is set
-  (`["turns:turn.example.com:443?transport=tcp"]` from `NESTLING_TURN_URL` and/or `["stun:<host>:<port>",
-  "turn:<host>:<port>?transport=udp"]` from `NESTLING_TURN_HOST`, same kind of password), then `NESTLING_ICE_SERVERS`
-  (a JSON list of `{"urls", "username"?, "credential"?}`, or comma-separated URLs). With none of these, phones
-  only find each other on the same network.
+  password valid 24 h. `ice_servers` come from `NESTLING_ICE_SERVERS` (a JSON list of `{"urls", "username"?,
+  "credential"?}`, or comma-separated URLs).
 - `GET /monitor/relay` — WebSocket (any signed-in account; token in `Authorization` or `?access_token=`): TURN over
   TCP (RFC 8656: STUN messages and ChannelData padded to 4 bytes) in binary messages, both ways, cut anywhere.
   The Android app points libwebrtc at `turn:127.0.0.1:<port>?transport=tcp` and carries each of those connections

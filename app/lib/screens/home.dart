@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -623,7 +624,8 @@ class _Header extends StatelessWidget {
         _HeaderMenu(
           items: [
             (Icons.notifications_rounded, l10n.familyMedicines, () => open(const SchedulesScreen())),
-            (Icons.videocam_rounded, l10n.monitorTitle, () => open(const MonitorScreen())),
+            // Android only: a browser's video calls can't go through the server's WebSocket relay.
+            if (!kIsWeb) (Icons.videocam_rounded, l10n.monitorTitle, () => open(const MonitorScreen())),
             (Icons.people_rounded, l10n.familyTitle, () => open(const FamilyScreen())),
             (Icons.settings_rounded, l10n.familySettings, () => open(const SettingsScreen())),
           ],

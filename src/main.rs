@@ -67,15 +67,13 @@ async fn main() -> anyhow::Result<()> {
         tracing::info!("baby monitor: {} STUN/TURN server(s)", ice.len());
     }
     let turn = match nestling::turn::TurnConfig::from_env()? {
-        // On by default: a relay that can't start (no network yet?) mustn't keep the server down,
-        // unless it was set up on purpose.
-        Some(cfg) => match nestling::turn::Turn::start(cfg.clone()).await {
+        // On by default: a relay that can't start (no network yet?) mustn't keep the server down.
+        Some(cfg) => match nestling::turn::Turn::start(cfg).await {
             Ok(turn) => Some(turn),
-            Err(e) if cfg.port.is_none() => {
+            Err(e) => {
                 tracing::warn!("baby monitor relay is off: {e:#}");
                 None
             }
-            Err(e) => return Err(e),
         },
         None => None,
     };

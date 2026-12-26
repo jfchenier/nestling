@@ -48,7 +48,7 @@ pub struct Hub {
     /// `{"urls": …, "username"?, "credential"?}`). Empty: phones only reach each other on the
     /// same network.
     pub ice_servers: Vec<Value>,
-    /// The built-in relay (`NESTLING_TURN_PORT`), handed out with a fresh password each time.
+    /// The built-in relay (through `/monitor/relay`), handed out with a fresh password each time.
     pub turn: Option<Arc<crate::turn::Turn>>,
 }
 
@@ -77,9 +77,9 @@ impl Hub {
         Hub { ice_servers, turn, ..Default::default() }
     }
 
-    /// What the phones use to reach each other: the built-in relay first, then the configured ones.
+    /// STUN/TURN servers set with `NESTLING_ICE_SERVERS` (the built-in relay goes apart, as `relay`).
     pub fn ice_servers(&self) -> Vec<Value> {
-        self.turn.iter().filter_map(|t| t.ice_server()).chain(self.ice_servers.iter().cloned()).collect()
+        self.ice_servers.clone()
     }
 
     fn cameras(&self, family_id: &str) -> Vec<Camera> {
