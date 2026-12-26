@@ -320,9 +320,10 @@ phone to phone (WebRTC); the server only passes the few messages they need to co
 Members only (not book viewers or connected apps).
 
 - `GET /families/{id}/monitor` — `{"cameras": [{id, name, user_name, since, audio_only}], "ice_servers": [...]}`.
-  `ice_servers` come from `NESTLING_ICE_SERVERS` (a JSON list of `{"urls", "username"?, "credential"?}`, or
-  comma-separated URLs such as `stun:stun.example.com:3478`). Without them, phones only find each other on the
-  same network; a TURN server is needed for some mobile networks.
+  `ice_servers`: first the built-in relay when `NESTLING_TURN_PORT` is set (`{"urls": ["stun:<host>:<port>",
+  "turn:<host>:<port>?transport=udp"], "username": "<expiry, Unix seconds>", "credential": "<HMAC>"}`, a fresh
+  password valid 24 h), then `NESTLING_ICE_SERVERS` (a JSON list of `{"urls", "username"?, "credential"?}`, or
+  comma-separated URLs). With none, phones only find each other on the same network.
 - `GET /families/{id}/monitor/peers/{peer}` — this phone's inbox (Server-Sent Events; `peer` is an id the phone
   makes up). `event: ready`, then `event: signal` with `{"from", "data"}` per message, `event: ping` every 15 s.
   `?camera=Nursery` (and `&audio_only=true`) lists the phone as a camera while the stream is open.

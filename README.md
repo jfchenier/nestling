@@ -134,7 +134,11 @@ Use HTTPS (Caddy, Traefik, Nginx Proxy Manager, Tailscale…) before opening it 
 | `NESTLING_OIDC_SCOPES` | `openid email profile` | Scopes asked for |
 | `NESTLING_OIDC_PROVIDERS` | unset | Several providers at once, e.g. `pocketid,google`; each one's settings are `NESTLING_OIDC_POCKETID_ISSUER`, `…_CLIENT_ID`, `…_CLIENT_SECRET`, `…_NAME`, `…_SCOPES`, `…_SIGNUP` |
 | `NESTLING_PASSWORD_LOGIN` | `true` | `false` turns off signing in with a password (only when single sign-on is set up) |
-| `NESTLING_ICE_SERVERS` | unset | STUN/TURN servers for the [baby monitor](#baby-monitor), as comma-separated URLs (`stun:stun.example.com:3478`) or a JSON list of `{"urls", "username", "credential"}`; without them both phones must be on the same network |
+| `NESTLING_TURN_PORT` | unset | Turn on the [baby monitor](#baby-monitor)'s built-in relay (TURN) on this UDP port, e.g. `3478`, so phones on different networks can watch |
+| `NESTLING_TURN_HOST` | `NESTLING_PUBLIC_URL`'s host | Name or IP that reaches the server from outside, for the relay |
+| `NESTLING_TURN_RELAY_PORTS` | `49160-49200` | UDP ports the relay uses (open them too) |
+| `NESTLING_TURN_PUBLIC_IP` | looked up from `NESTLING_TURN_HOST` | The home's public IP, if the name can't be looked up |
+| `NESTLING_ICE_SERVERS` | unset | Other STUN/TURN servers for the baby monitor, as comma-separated URLs (`stun:stun.example.com:3478`) or a JSON list of `{"urls", "username", "credential"}`; with neither these nor the relay, both phones must be on the same network |
 | `RUST_LOG` | `nestling=info,tower_http=info` | Log level |
 
 ## Running it
@@ -268,11 +272,20 @@ through Google's servers; nothing else leaves your server.
 
 ### Baby monitor
 
-The phones send picture and sound to each other directly (WebRTC); the server only introduces them
-and never sees the video. On the same Wi-Fi nothing needs setting up. To watch from somewhere else
-(say, the phone on mobile data), set `NESTLING_ICE_SERVERS` to a STUN server, and add a TURN
-server (for example coturn, next to Nestling) for networks that block direct connections:
-`[{"urls":"stun:turn.example.com:3478"},{"urls":"turn:turn.example.com:3478","username":"nestling","credential":"…"}]`.
+The phones send picture and sound to each other directly (WebRTC); the server introduces them and
+never keeps the video. On the same Wi-Fi nothing needs setting up.
+
+**Away from home** (the watching phone on mobile data, or at a neighbour's), turn on the relay built
+into Nestling: set `NESTLING_TURN_PORT=3478` and `NESTLING_TURN_HOST` to a name or IP that reaches your
+home from outside (a dynamic-DNS name is fine; it is looked up again every 5 minutes). Then let UDP in:
+publish `3478/udp` and `49160-49200/udp` from the container (see `docker-compose.yml`) and forward the
+same UDP ports on your router to the server. The phones first try to reach each other directly and only
+go through your server when they can't; either way the video never leaves your server and the phones.
+Only signed-in family members get a password for the relay (it changes daily and on every restart).
+A name behind a proxy service that hides your home's address (e.g. Cloudflare's orange cloud) doesn't
+work for the relay; use a separate name that points straight at home, or `NESTLING_TURN_PUBLIC_IP`.
+
+You can also give your own STUN/TURN servers (e.g. coturn) in `NESTLING_ICE_SERVERS`.
 On the web, the camera and microphone only work over HTTPS (or on `localhost`).
 The camera phone has to keep the monitor screen open (Android doesn't let apps in the background
 use the camera); dim the screen and keep the phone plugged in.

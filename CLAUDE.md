@@ -216,7 +216,9 @@ private URL in code, docs, commits or screenshots. Use `nestling.example.com` an
 - [x] **Baby monitor** (`src/monitor.rs`, `tests/monitor.rs`; app `app/lib/monitor/`, `screens/monitor.dart`,
       Home's menu): one phone is the camera, others watch. WebRTC (`flutter_webrtc`) phone to phone; the server
       only relays signalling through in-memory inboxes (`/families/{id}/monitor/peers/{peer}`, SSE + POST;
-      nothing stored), lists a camera while its inbox is open, hands out `NESTLING_ICE_SERVERS`. Server mode
+      nothing stored), lists a camera while its inbox is open, hands out `NESTLING_ICE_SERVERS`. Away from home: a TURN server built in
+      (`src/turn.rs`, crate `turn` from webrtc-rs; `NESTLING_TURN_PORT`/`_HOST`/`_RELAY_PORTS`/`_PUBLIC_IP`; TURN REST
+      passwords from a secret made at start; public IP re-resolved every 5 min); needs UDP ports forwarded on the router. Server mode
       only (serverless says it needs a server). Tested in two headless Chromiums with fake media; not yet
       on real phones (Android camera/mic permissions, speakerphone, screen kept on with `wakelock_plus`).
 - [ ] Home Assistant integration (HACS, `jfchenier/nestling-homeassistant`): logging actions, timers, sensors; in progress.

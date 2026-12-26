@@ -1421,7 +1421,7 @@ paths:
         only passes the messages the phones need to connect. Not for book viewers or connected apps.
       responses:
         "200":
-          description: Cameras (oldest first) and ICE servers (`NESTLING_ICE_SERVERS`; empty = same network only)
+          description: Cameras (oldest first) and ICE servers (the built-in relay with a fresh 24 h password when `NESTLING_TURN_PORT` is set, then `NESTLING_ICE_SERVERS`; empty = same network only)
           content:
             application/json:
               schema:

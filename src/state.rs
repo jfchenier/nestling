@@ -78,8 +78,13 @@ impl AppState {
     }
 
     /// STUN/TURN servers for the baby monitor (see `monitor::Hub::ice_servers`).
-    pub fn with_ice_servers(mut self, ice_servers: Vec<serde_json::Value>) -> Self {
-        self.monitor = Arc::new(crate::monitor::Hub::with_ice_servers(ice_servers));
+    pub fn with_ice_servers(self, ice_servers: Vec<serde_json::Value>) -> Self {
+        self.with_monitor(ice_servers, None)
+    }
+
+    /// The baby monitor's STUN/TURN servers and, when set up, the built-in relay (`turn`).
+    pub fn with_monitor(mut self, ice_servers: Vec<serde_json::Value>, turn: Option<Arc<crate::turn::Turn>>) -> Self {
+        self.monitor = Arc::new(crate::monitor::Hub::new(ice_servers, turn));
         self
     }
 

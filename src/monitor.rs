@@ -48,6 +48,8 @@ pub struct Hub {
     /// `{"urls": …, "username"?, "credential"?}`). Empty: phones only reach each other on the
     /// same network.
     pub ice_servers: Vec<Value>,
+    /// The built-in relay (`NESTLING_TURN_PORT`), handed out with a fresh password each time.
+    pub turn: Option<Arc<crate::turn::Turn>>,
 }
 
 struct Inbox {
@@ -71,8 +73,13 @@ pub struct Camera {
 }
 
 impl Hub {
-    pub fn with_ice_servers(ice_servers: Vec<Value>) -> Self {
-        Hub { ice_servers, ..Default::default() }
+    pub fn new(ice_servers: Vec<Value>, turn: Option<Arc<crate::turn::Turn>>) -> Self {
+        Hub { ice_servers, turn, ..Default::default() }
+    }
+
+    /// What the phones use to reach each other: the built-in relay first, then the configured ones.
+    pub fn ice_servers(&self) -> Vec<Value> {
+        self.turn.iter().map(|t| t.ice_server()).chain(self.ice_servers.iter().cloned()).collect()
     }
 
     fn cameras(&self, family_id: &str) -> Vec<Camera> {
@@ -149,7 +156,7 @@ pub async fn status(State(state): State<AppState>, user: AuthUser, Path(family_i
     require_member(&state.db, &family_id, &user.id).await?;
     Ok(Json(json!({
         "cameras": state.monitor.cameras(&family_id),
-        "ice_servers": state.monitor.ice_servers,
+        "ice_servers": state.monitor.ice_servers(),
     })))
 }
 
