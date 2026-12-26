@@ -5,15 +5,13 @@ services:
     restart: unless-stopped
     ports:
       - "8080:8080"
-      # Baby monitor away from home (built-in relay, see README "Baby monitor"):
-      # - "3478:3478/udp"
-      # - "49160-49200:49160-49200/udp"
     volumes:
       - nestling-data:/data
     environment:
       RUST_LOG: "nestling=info,tower_http=info"
+      # Baby monitor away from home, through the reverse proxy (README "Baby monitor"; no port to open):
       # NESTLING_TURN_PORT: "3478"
-      # NESTLING_TURN_HOST: "home.example.com"   # a name that points at your home's address
+      # NESTLING_TURN_URL: "turns:turn.example.com:443"
 
 volumes:
   nestling-data:

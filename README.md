@@ -134,10 +134,11 @@ Use HTTPS (Caddy, Traefik, Nginx Proxy Manager, Tailscale…) before opening it 
 | `NESTLING_OIDC_SCOPES` | `openid email profile` | Scopes asked for |
 | `NESTLING_OIDC_PROVIDERS` | unset | Several providers at once, e.g. `pocketid,google`; each one's settings are `NESTLING_OIDC_POCKETID_ISSUER`, `…_CLIENT_ID`, `…_CLIENT_SECRET`, `…_NAME`, `…_SCOPES`, `…_SIGNUP` |
 | `NESTLING_PASSWORD_LOGIN` | `true` | `false` turns off signing in with a password (only when single sign-on is set up) |
-| `NESTLING_TURN_PORT` | unset | Turn on the [baby monitor](#baby-monitor)'s built-in relay (TURN) on this UDP port, e.g. `3478`, so phones on different networks can watch |
-| `NESTLING_TURN_HOST` | `NESTLING_PUBLIC_URL`'s host | Name or IP that reaches the server from outside, for the relay |
-| `NESTLING_TURN_RELAY_PORTS` | `49160-49200` | UDP ports the relay uses (open them too) |
-| `NESTLING_TURN_PUBLIC_IP` | looked up from `NESTLING_TURN_HOST` | The home's public IP, if the name can't be looked up |
+| `NESTLING_TURN_PORT` | unset | Turn on the [baby monitor](#baby-monitor)'s built-in relay (TURN, TCP and UDP) on this port, e.g. `3478`, so phones on different networks can watch |
+| `NESTLING_TURN_URL` | unset | How phones reach the relay through the reverse proxy, e.g. `turns:turn.example.com:443` (comma-separated for several) |
+| `NESTLING_TURN_HOST` | unset | Or: a name or IP that reaches the UDP port from outside (ports forwarded on the router) |
+| `NESTLING_TURN_RELAY_PORTS` | `49160-49200` | UDP ports the relays use (forward them only with `NESTLING_TURN_HOST`) |
+| `NESTLING_TURN_RELAY_IP` | this server's address (or `NESTLING_TURN_HOST`'s) | The address relays are announced at |
 | `NESTLING_ICE_SERVERS` | unset | Other STUN/TURN servers for the baby monitor, as comma-separated URLs (`stun:stun.example.com:3478`) or a JSON list of `{"urls", "username", "credential"}`; with neither these nor the relay, both phones must be on the same network |
 | `RUST_LOG` | `nestling=info,tower_http=info` | Log level |
 
@@ -275,17 +276,47 @@ through Google's servers; nothing else leaves your server.
 The phones send picture and sound to each other directly (WebRTC); the server introduces them and
 never keeps the video. On the same Wi-Fi nothing needs setting up.
 
-**Away from home** (the watching phone on mobile data, or at a neighbour's), turn on the relay built
-into Nestling: set `NESTLING_TURN_PORT=3478` and `NESTLING_TURN_HOST` to a name or IP that reaches your
-home from outside (a dynamic-DNS name is fine; it is looked up again every 5 minutes). Then let UDP in:
-publish `3478/udp` and `49160-49200/udp` from the container (see `docker-compose.yml`) and forward the
-same UDP ports on your router to the server. The phones first try to reach each other directly and only
-go through your server when they can't; either way the video never leaves your server and the phones.
-Only signed-in family members get a password for the relay (it changes daily and on every restart).
-A name behind a proxy service that hides your home's address (e.g. Cloudflare's orange cloud) doesn't
-work for the relay; use a separate name that points straight at home, or `NESTLING_TURN_PUBLIC_IP`.
+**Away from home** (the watching phone on mobile data, say), the phones go through a relay (TURN)
+built into Nestling, reached through your reverse proxy on 443: **no port to open**. The proxy ends
+TLS for a name of its own (TURN isn't HTTP, so it can't share the web app's name) and passes the
+stream to Nestling's TURN port inside Docker. With Traefik:
 
-You can also give your own STUN/TURN servers (e.g. coturn) in `NESTLING_ICE_SERVERS`.
+```yaml
+services:
+  nestling:
+    image: ghcr.io/jfchenier/nestling:latest
+    environment:
+      NESTLING_TURN_PORT: "3478"
+      NESTLING_TURN_URL: "turns:turn.example.com:443"
+    labels:
+      - traefik.enable=true
+      # the web app, as before
+      - traefik.http.routers.nestling.rule=Host(`nestling.example.com`)
+      - traefik.http.routers.nestling.entrypoints=websecure
+      - traefik.http.routers.nestling.tls.certresolver=letsencrypt
+      - traefik.http.routers.nestling.service=nestling
+      - traefik.http.services.nestling.loadbalancer.server.port=8080
+      # the baby monitor's relay: TLS ends at Traefik, TURN goes on to port 3478
+      - traefik.tcp.routers.nestling-turn.rule=HostSNI(`turn.example.com`)
+      - traefik.tcp.routers.nestling-turn.entrypoints=websecure
+      - traefik.tcp.routers.nestling-turn.tls.certresolver=letsencrypt
+      - traefik.tcp.routers.nestling-turn.service=nestling-turn
+      - traefik.tcp.services.nestling-turn.loadbalancer.server.port=3478
+```
+
+`turn.example.com` needs a DNS record pointing at your home like the web app's (with Cloudflare: DNS
+only, grey cloud, since its proxy only carries web traffic). The phones first try to reach each other
+directly and only go through the relay when they can't; the relays themselves stay inside the server
+(at its own address, `NESTLING_TURN_RELAY_IP` to choose another), where the phone at home can reach
+them. Only signed-in family members get a password for the relay (it changes daily and on every
+restart). Nginx Proxy Manager can't share 443 between a web app and a TLS stream by name; give its
+stream a port of its own (`turns:turn.example.com:5349`) or use the UDP way below.
+
+The relay can also be reached straight over UDP, a little quicker but with ports to forward: set
+`NESTLING_TURN_HOST` to a name that points at home, publish and forward `3478/udp` and
+`49160-49200/udp` (`NESTLING_TURN_RELAY_PORTS`); relays are then announced at the home's public
+address. You can also give your own STUN/TURN servers (e.g. coturn) in `NESTLING_ICE_SERVERS`.
+
 On the web, the camera and microphone only work over HTTPS (or on `localhost`).
 The camera phone has to keep the monitor screen open (Android doesn't let apps in the background
 use the camera); dim the screen and keep the phone plugged in.

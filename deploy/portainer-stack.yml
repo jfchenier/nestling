@@ -6,10 +6,6 @@ services:
     image: ghcr.io/jfchenier/nestling:latest
     ports:
       - "8383:8080"
-      # Baby monitor away from home (built-in relay, see README "Baby monitor"); forward the
-      # same UDP ports on the router to this server:
-      # - "3478:3478/udp"
-      # - "49160-49200:49160-49200/udp"
     volumes:
       - nestling-data:/data
     environment:
@@ -18,9 +14,9 @@ services:
       # NESTLING_FCM_CREDENTIALS: /data/firebase.json
       # NESTLING_FCM_APP_ID: "1:000000000000:android:0000000000000000"
       # NESTLING_FCM_API_KEY: "..."
-      # Baby monitor relay (optional): phones on mobile data reach the camera through the server.
+      # Baby monitor away from home, through the reverse proxy (README "Baby monitor"; no port to open):
       # NESTLING_TURN_PORT: "3478"
-      # NESTLING_TURN_HOST: "home.example.com"   # resolves to the home's public address
+      # NESTLING_TURN_URL: "turns:turn.example.com:443"
     restart: unless-stopped # plain Compose
     deploy: # Swarm
       restart_policy:

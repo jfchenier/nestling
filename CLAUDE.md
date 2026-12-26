@@ -217,8 +217,10 @@ private URL in code, docs, commits or screenshots. Use `nestling.example.com` an
       Home's menu): one phone is the camera, others watch. WebRTC (`flutter_webrtc`) phone to phone; the server
       only relays signalling through in-memory inboxes (`/families/{id}/monitor/peers/{peer}`, SSE + POST;
       nothing stored), lists a camera while its inbox is open, hands out `NESTLING_ICE_SERVERS`. Away from home: a TURN server built in
-      (`src/turn.rs`, crate `turn` from webrtc-rs; `NESTLING_TURN_PORT`/`_HOST`/`_RELAY_PORTS`/`_PUBLIC_IP`; TURN REST
-      passwords from a secret made at start; public IP re-resolved every 5 min); needs UDP ports forwarded on the router. Server mode
+      (`src/turn.rs`, crate `turn` from webrtc-rs; TURN REST passwords from a secret made at start). Owner wants no
+      port opened: `NESTLING_TURN_URL=turns:turn.example.com:443`, Traefik's TCP router ends TLS and forwards to the
+      TCP port (`TcpConn` frames TURN over TCP for the UDP-only server); relays stay at the server's own address.
+      Optional UDP way: `NESTLING_TURN_HOST` + forwarded `3478/udp` and `_RELAY_PORTS` (public IP re-resolved every 5 min). Server mode
       only (serverless says it needs a server). Tested in two headless Chromiums with fake media; not yet
       on real phones (Android camera/mic permissions, speakerphone, screen kept on with `wakelock_plus`).
 - [ ] Home Assistant integration (HACS, `jfchenier/nestling-homeassistant`): logging actions, timers, sensors; in progress.
