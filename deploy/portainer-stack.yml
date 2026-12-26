@@ -14,6 +14,8 @@ services:
       # NESTLING_FCM_CREDENTIALS: /data/firebase.json
       # NESTLING_FCM_APP_ID: "1:000000000000:android:0000000000000000"
       # NESTLING_FCM_API_KEY: "..."
+      # The baby monitor works away from home with no setting: its relay goes through a WebSocket
+      # (turn on WebSockets in the reverse proxy). NESTLING_TURN: "off" turns it off.
     restart: unless-stopped # plain Compose
     deploy: # Swarm
       restart_policy:

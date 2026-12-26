@@ -9,6 +9,8 @@ services:
       - nestling-data:/data
     environment:
       RUST_LOG: "nestling=info,tower_http=info"
+      # The baby monitor works away from home with no setting: its relay goes through a WebSocket
+      # (turn on WebSockets in the reverse proxy). NESTLING_TURN: "off" turns it off.
 
 volumes:
   nestling-data:

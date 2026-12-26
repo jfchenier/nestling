@@ -2139,6 +2139,113 @@ class AppLocalizationsFr extends AppLocalizations {
   String get milkMixed => 'Mélange';
 
   @override
+  String get monitorCameraGone => 'La caméra est éteinte.';
+
+  @override
+  String get monitorCameraName => 'Nom de la caméra';
+
+  @override
+  String monitorCameraSince(String name, String time) {
+    return '$name · depuis $time';
+  }
+
+  @override
+  String get monitorCameras => 'Caméras';
+
+  @override
+  String monitorConnecting(String name) {
+    return 'Connexion à $name…';
+  }
+
+  @override
+  String get monitorDefaultName => 'Chambre de bébé';
+
+  @override
+  String get monitorDim => 'Assombrir l’écran';
+
+  @override
+  String get monitorFlip => 'Changer de caméra';
+
+  @override
+  String get monitorIntro =>
+      'Laissez un téléphone près de bébé comme caméra et regardez-le depuis un autre téléphone de la famille. L’image et le son vont directement d’un téléphone à l’autre : rien n’est enregistré ni gardé.';
+
+  @override
+  String get monitorKeepOpen =>
+      'Gardez cet écran ouvert et le téléphone branché.';
+
+  @override
+  String get monitorListening => 'À l’écoute';
+
+  @override
+  String get monitorLost => 'Connexion perdue, reconnexion…';
+
+  @override
+  String get monitorNeedsServer =>
+      'Le babyphone a besoin d’un serveur Nestling : c’est par lui que les téléphones se trouvent.';
+
+  @override
+  String get monitorNoAccess =>
+      'Impossible d’utiliser la caméra ou le micro. Autorisez-les pour Nestling dans les réglages du téléphone.';
+
+  @override
+  String get monitorNoCamera =>
+      'Aucune caméra n’est allumée. Sur le téléphone près de bébé, ouvrez le babyphone et touchez « Utiliser ce téléphone comme caméra ».';
+
+  @override
+  String get monitorOffline =>
+      'Serveur injoignable : les autres téléphones ne trouvent pas cette caméra pour l’instant.';
+
+  @override
+  String get monitorSameNetwork =>
+      'Les deux téléphones doivent être sur le même Wi-Fi (aucun serveur STUN/TURN n’est configuré sur le serveur).';
+
+  @override
+  String get monitorSoundOff => 'Son coupé';
+
+  @override
+  String get monitorSoundOn => 'Son activé';
+
+  @override
+  String get monitorSoundOnly => 'Son seulement';
+
+  @override
+  String get monitorSoundOnlyHint =>
+      'Pas d’image, le téléphone écoute seulement.';
+
+  @override
+  String get monitorStart => 'Démarrer la caméra';
+
+  @override
+  String get monitorStop => 'Arrêter';
+
+  @override
+  String get monitorTapToWake => 'Touchez pour rallumer l’écran';
+
+  @override
+  String get monitorTitle => 'Babyphone';
+
+  @override
+  String get monitorTryAgain => 'Réessayer';
+
+  @override
+  String get monitorUseAsCamera => 'Utiliser ce téléphone comme caméra';
+
+  @override
+  String get monitorWaiting => 'En attente d’un téléphone parent';
+
+  @override
+  String monitorWatching(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count téléphones regardent',
+      one: '1 téléphone regarde',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get notSet => 'Non défini';
 
   @override

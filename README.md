@@ -48,6 +48,10 @@ One codebase ([`app/`](app/README.md)) for the browser and Android.
 - **Medicines and reminders** (the bell on Home): medicine schedules that say when the next dose is
   allowed, and reminders like "no feed in 3 hours", on the home screen and, with notifications
   set up, on the phones.
+- **Baby monitor** (Home's menu, Android): leave one phone near the baby as the camera and watch and listen
+  from another phone of the family, with a sound meter and a dimmed screen for the night (or sound
+  only), at home or away. Picture and sound go straight from phone to phone (or through your own
+  server when they can't); nothing is recorded or kept.
 - **Family sharing.** Several babies (each with a profile picture) and caregivers per family;
   changes appear on every device within a second.
 - **Yours to adjust.** Light and dark themes (or follow the system), metric or imperial units,
@@ -131,6 +135,10 @@ Use HTTPS (Caddy, Traefik, Nginx Proxy Manager, Tailscale…) before opening it 
 | `NESTLING_OIDC_SCOPES` | `openid email profile` | Scopes asked for |
 | `NESTLING_OIDC_PROVIDERS` | unset | Several providers at once, e.g. `pocketid,google`; each one's settings are `NESTLING_OIDC_POCKETID_ISSUER`, `…_CLIENT_ID`, `…_CLIENT_SECRET`, `…_NAME`, `…_SCOPES`, `…_SIGNUP` |
 | `NESTLING_PASSWORD_LOGIN` | `true` | `false` turns off signing in with a password (only when single sign-on is set up) |
+| `NESTLING_TURN` | on | `off` turns off the [baby monitor](#baby-monitor)'s built-in relay (reached through a WebSocket on the app's address) |
+| `NESTLING_TURN_RELAY_PORTS` | `49160-49200` | UDP ports the relays use inside the server (nothing to open) |
+| `NESTLING_TURN_RELAY_IP` | this server's address | The address relays are announced at |
+| `NESTLING_ICE_SERVERS` | unset | Other STUN/TURN servers for the baby monitor, as comma-separated URLs (`stun:stun.example.com:3478`) or a JSON list of `{"urls", "username", "credential"}` |
 | `RUST_LOG` | `nestling=info,tower_http=info` | Log level |
 
 ## Running it
@@ -261,6 +269,24 @@ in a free Firebase project of your own:
 
 The messages carry the timer's or reminder's text (e.g. "Léa · Sleeping", "Léa · Vitamin D")
 through Google's servers; nothing else leaves your server.
+
+### Baby monitor
+
+In the Android app (not the web version). The phones send picture and sound to each other directly
+(WebRTC); the server introduces them and never keeps the video. On the same Wi-Fi nothing needs
+setting up.
+
+**Away from home** (the watching phone on mobile data, say), the phones go through a relay built into
+Nestling, carried in a WebSocket on the app's own address: **nothing to set up**, no port, DNS name or
+proxy rule. It works behind Traefik, Caddy, nginx or Nginx Proxy Manager as long as the proxy passes
+WebSockets (in Nginx Proxy Manager, turn on **Websockets Support** for the host). The phones only go
+through the relay when they can't reach each other directly; the relays themselves stay inside the
+server (at its own address, `NESTLING_TURN_RELAY_IP` to choose another), and only signed-in family
+members get a password for them (it changes daily and on every restart). `NESTLING_TURN=off` turns
+the relay off; `NESTLING_ICE_SERVERS` adds STUN/TURN servers of your own (e.g. coturn).
+
+The camera phone has to keep the monitor screen open (Android doesn't let apps in the background use
+the camera); dim the screen and keep the phone plugged in.
 
 ### Exporting your data
 

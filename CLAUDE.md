@@ -213,6 +213,19 @@ private URL in code, docs, commits or screenshots. Use `nestling.example.com` an
 - [x] **MCP server for assistants** (`src/mcp.rs`, `src/oauth.rs`, `tests/mcp.rs`): add
       `https://<server>/mcp` as a custom connector in Claude to log by chat or voice. Not yet
       tried with claude.ai against the real server.
+- [x] **Baby monitor** (`src/monitor.rs`, `tests/monitor.rs`; app `app/lib/monitor/`, `screens/monitor.dart`,
+      Home's menu): one phone is the camera, others watch. WebRTC (`flutter_webrtc`) phone to phone; the server
+      only relays signalling through in-memory inboxes (`/families/{id}/monitor/peers/{peer}`, SSE + POST;
+      nothing stored), lists a camera while its inbox is open, hands out `NESTLING_ICE_SERVERS`. Away from home: a TURN relay built in
+      (`src/turn.rs`, crate `turn` from webrtc-rs; TURN REST passwords from a secret made at start; relays at the
+      server's own address, nothing published). Owner wants **no port, DNS name or proxy rule**: the relay is on by
+      default and reached only through the WebSocket `GET /monitor/relay` (TURN over TCP in binary messages; `StreamConn`
+      frames it for the UDP-only server); the Android app's `RelayBridge` (`app/lib/monitor/relay_bridge*.dart`) gives
+      libwebrtc `turn:127.0.0.1:<port>?transport=tcp` and carries each connection in a WebSocket. Browsers can't, so
+      the owner chose: **no baby monitor in the web app** (menu entry hidden with `kIsWeb`); the TURN-port options
+      (Traefik TLS, UDP with forwarded ports) were dropped. Server mode
+      only (serverless says it needs a server). Tested in two headless Chromiums with fake media (before it became Android only); not yet
+      on real phones (Android camera/mic permissions, speakerphone, screen kept on with `wakelock_plus`).
 - [ ] Home Assistant integration (HACS, `jfchenier/nestling-homeassistant`): logging actions, timers, sensors; in progress.
 - Note: SSE behind a reverse proxy needs response buffering disabled (the stream sends `X-Accel-Buffering: no`,
   which covers nginx). The app reconnects after 40 s without the 15 s `ping`, on resume, and reloads on reconnect.

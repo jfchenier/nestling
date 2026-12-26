@@ -62,6 +62,22 @@ async fn main() -> anyhow::Result<()> {
         }
         state = state.with_sso(sso);
     }
+    let ice = nestling::monitor::ice_servers_from_env()?;
+    if !ice.is_empty() {
+        tracing::info!("baby monitor: {} STUN/TURN server(s)", ice.len());
+    }
+    let turn = match nestling::turn::TurnConfig::from_env()? {
+        // On by default: a relay that can't start (no network yet?) mustn't keep the server down.
+        Some(cfg) => match nestling::turn::Turn::start(cfg).await {
+            Ok(turn) => Some(turn),
+            Err(e) => {
+                tracing::warn!("baby monitor relay is off: {e:#}");
+                None
+            }
+        },
+        None => None,
+    };
+    state = state.with_monitor(ice, turn);
     let listener = tokio::net::TcpListener::bind(&bind).await?;
     tracing::info!("Nestling listening on http://{bind} (database: {database_url})");
     let server = axum::serve(listener, app(state, web_dir).into_make_service_with_connect_info::<std::net::SocketAddr>())

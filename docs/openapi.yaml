@@ -34,6 +34,7 @@ tags:
   - name: timers
   - name: insights
   - name: sync
+  - name: monitor
   - name: import-export
 
 paths:
@@ -1405,6 +1406,134 @@ paths:
           content:
             text/event-stream:
               schema: { type: string }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  # ---------------------------------------------------------------- baby monitor
+  /families/{id}/monitor:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [monitor]
+      operationId: monitorStatus
+      summary: Cameras open now, and the STUN/TURN servers to use
+      description: |
+        The baby monitor sends video and sound straight from phone to phone (WebRTC); the server
+        only passes the messages the phones need to connect. Not for book viewers or connected apps.
+      responses:
+        "200":
+          description: Cameras (oldest first), ICE servers (`NESTLING_ICE_SERVERS`) and the built-in relay (`relay`)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cameras:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, description: The camera phone's inbox id }
+                        name: { type: string }
+                        user_name: { type: string }
+                        since: { type: string, format: date-time }
+                        audio_only: { type: boolean }
+                  ice_servers:
+                    type: array
+                    items:
+                      type: object
+                      description: An RTCIceServer (`urls`, optional `username`, `credential`)
+                      additionalProperties: true
+                  relay:
+                    type: object
+                    nullable: true
+                    description: The built-in relay through `GET /monitor/relay` (null when `NESTLING_TURN=off`)
+                    properties:
+                      path: { type: string, example: /api/v1/monitor/relay }
+                      username: { type: string, description: Expiry time (Unix seconds) }
+                      credential: { type: string, description: "HMAC-SHA1 of the user name, base64 (TURN REST)" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /monitor/relay:
+    get:
+      tags: [monitor]
+      operationId: monitorRelay
+      summary: The built-in TURN relay over a WebSocket
+      description: |
+        Upgrade to a WebSocket (any signed-in account; the token may also be `?access_token=`). Binary
+        messages carry TURN over TCP (RFC 8656 §11.5: STUN messages and ChannelData padded to 4
+        bytes) both ways, cut anywhere. The relay asks for the password from
+        `GET /families/{id}/monitor` (`relay`). Lets the baby monitor go through any reverse proxy.
+      parameters:
+        - name: access_token
+          in: query
+          schema: { type: string }
+      responses:
+        "101": { description: Switching to the WebSocket }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /families/{id}/monitor/peers/{peer}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+      - name: peer
+        in: path
+        required: true
+        description: A phone's own id for its inbox (1 to 64 letters, digits, `-`, `_`)
+        schema: { type: string }
+    get:
+      tags: [monitor]
+      operationId: monitorInbox
+      summary: This phone's signalling inbox (Server-Sent Events)
+      description: |
+        First `event: ready`, then `event: signal` with `{"from", "data"}` for each message sent to
+        this inbox, and `event: ping` every 15 s. With `camera`, the phone is listed as a camera
+        while the stream is open. Opening the same id again (same account) replaces the old stream.
+      parameters:
+        - name: camera
+          in: query
+          description: Lists this phone as a camera under this name (1 to 60 characters)
+          schema: { type: string }
+        - name: audio_only
+          in: query
+          schema: { type: boolean }
+        - name: access_token
+          in: query
+          description: The token, for `EventSource` (which can't set headers).
+          schema: { type: string }
+      responses:
+        "200":
+          description: An endless event stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429":
+          description: Too many inboxes open in the family (32)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    post:
+      tags: [monitor]
+      operationId: monitorSend
+      summary: Pass a message to a phone's inbox
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [from, data]
+              properties:
+                from: { type: string, description: An inbox the caller has open (where to answer) }
+                data: { description: "Anything, e.g. `{\"type\": \"offer\", \"sdp\": …}` (at most 64 KB in all)" }
+      responses:
+        "204": { description: Delivered }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
   # ---------------------------------------------------------------- sync
