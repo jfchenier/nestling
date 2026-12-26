@@ -241,6 +241,11 @@ Notes:
   favicon, `assets/icon.png`, `mipmap-*/` for Android < 8) are rendered.
 - Plain `http://` servers on the home network are allowed (`usesCleartextTraffic`). Use HTTPS when
   the server is reachable from outside.
+- **Baby monitor** (`lib/monitor/`, `lib/screens/monitor.dart`): `CameraSession` films and listens and
+  makes one WebRTC connection per watching phone; `ViewerSession` says hello, answers the camera's
+  offer, shows the picture, polls `getStats` for the sound meter and says hello again after a lost
+  connection. Signalling goes through the server's inboxes (`lib/monitor/inbox*.dart`, SSE). Both
+  screens keep the display on (`wakelock_plus`) and can black it out.
 - **Updates** (`lib/update/`, `AppUpdate.kt`): a release build looks at GitHub's latest release
   (`releases/latest`, so never a pre-release) on start and back in the foreground, at most every
   12 hours. A newer version shows on Home ("Nestling 0.9.1 is available", Update / Not now) and in

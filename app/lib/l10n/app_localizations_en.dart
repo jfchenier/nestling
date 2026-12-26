@@ -2129,6 +2129,112 @@ class AppLocalizationsEn extends AppLocalizations {
   String get milkMixed => 'Mixed';
 
   @override
+  String get monitorCameraGone => 'The camera is off.';
+
+  @override
+  String get monitorCameraName => 'Camera name';
+
+  @override
+  String monitorCameraSince(String name, String time) {
+    return '$name · since $time';
+  }
+
+  @override
+  String get monitorCameras => 'Cameras';
+
+  @override
+  String monitorConnecting(String name) {
+    return 'Connecting to $name…';
+  }
+
+  @override
+  String get monitorDefaultName => 'Nursery';
+
+  @override
+  String get monitorDim => 'Dim the screen';
+
+  @override
+  String get monitorFlip => 'Switch camera';
+
+  @override
+  String get monitorIntro =>
+      'Leave one phone near the baby as the camera and watch it from another phone of the family. Picture and sound go straight from phone to phone: nothing is recorded or kept.';
+
+  @override
+  String get monitorKeepOpen =>
+      'Keep this screen open and the phone plugged in.';
+
+  @override
+  String get monitorListening => 'Listening';
+
+  @override
+  String get monitorLost => 'Connection lost, reconnecting…';
+
+  @override
+  String get monitorNeedsServer =>
+      'The baby monitor needs a Nestling server: the phones find each other through it.';
+
+  @override
+  String get monitorNoAccess =>
+      'Can\'t use the camera or the microphone. Allow them for Nestling in the phone\'s settings.';
+
+  @override
+  String get monitorNoCamera =>
+      'No camera is on. On the phone near the baby, open the baby monitor and tap “Use this phone as the camera”.';
+
+  @override
+  String get monitorOffline =>
+      'Can\'t reach the server: monitors can\'t find this camera right now.';
+
+  @override
+  String get monitorSameNetwork =>
+      'Both phones must be on the same Wi-Fi (the server has no STUN/TURN server set up).';
+
+  @override
+  String get monitorSoundOff => 'Sound off';
+
+  @override
+  String get monitorSoundOn => 'Sound on';
+
+  @override
+  String get monitorSoundOnly => 'Sound only';
+
+  @override
+  String get monitorSoundOnlyHint => 'No picture, the phone only listens.';
+
+  @override
+  String get monitorStart => 'Start the camera';
+
+  @override
+  String get monitorStop => 'Stop';
+
+  @override
+  String get monitorTapToWake => 'Tap to light the screen';
+
+  @override
+  String get monitorTitle => 'Baby monitor';
+
+  @override
+  String get monitorTryAgain => 'Try again';
+
+  @override
+  String get monitorUseAsCamera => 'Use this phone as the camera';
+
+  @override
+  String get monitorWaiting => 'Waiting for a monitor';
+
+  @override
+  String monitorWatching(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count phones watching',
+      one: '1 phone watching',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get notSet => 'Not set';
 
   @override

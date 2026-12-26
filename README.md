@@ -48,6 +48,9 @@ One codebase ([`app/`](app/README.md)) for the browser and Android.
 - **Medicines and reminders** (the bell on Home): medicine schedules that say when the next dose is
   allowed, and reminders like "no feed in 3 hours", on the home screen and, with notifications
   set up, on the phones.
+- **Baby monitor** (Home's menu): leave one phone near the baby as the camera and watch and listen
+  from another phone of the family, with a sound meter and a dimmed screen for the night (or sound
+  only). Picture and sound go straight from phone to phone; nothing is recorded or kept.
 - **Family sharing.** Several babies (each with a profile picture) and caregivers per family;
   changes appear on every device within a second.
 - **Yours to adjust.** Light and dark themes (or follow the system), metric or imperial units,
@@ -131,6 +134,7 @@ Use HTTPS (Caddy, Traefik, Nginx Proxy Manager, Tailscale…) before opening it 
 | `NESTLING_OIDC_SCOPES` | `openid email profile` | Scopes asked for |
 | `NESTLING_OIDC_PROVIDERS` | unset | Several providers at once, e.g. `pocketid,google`; each one's settings are `NESTLING_OIDC_POCKETID_ISSUER`, `…_CLIENT_ID`, `…_CLIENT_SECRET`, `…_NAME`, `…_SCOPES`, `…_SIGNUP` |
 | `NESTLING_PASSWORD_LOGIN` | `true` | `false` turns off signing in with a password (only when single sign-on is set up) |
+| `NESTLING_ICE_SERVERS` | unset | STUN/TURN servers for the [baby monitor](#baby-monitor), as comma-separated URLs (`stun:stun.example.com:3478`) or a JSON list of `{"urls", "username", "credential"}`; without them both phones must be on the same network |
 | `RUST_LOG` | `nestling=info,tower_http=info` | Log level |
 
 ## Running it
@@ -261,6 +265,17 @@ in a free Firebase project of your own:
 
 The messages carry the timer's or reminder's text (e.g. "Léa · Sleeping", "Léa · Vitamin D")
 through Google's servers; nothing else leaves your server.
+
+### Baby monitor
+
+The phones send picture and sound to each other directly (WebRTC); the server only introduces them
+and never sees the video. On the same Wi-Fi nothing needs setting up. To watch from somewhere else
+(say, the phone on mobile data), set `NESTLING_ICE_SERVERS` to a STUN server, and add a TURN
+server (for example coturn, next to Nestling) for networks that block direct connections:
+`[{"urls":"stun:turn.example.com:3478"},{"urls":"turn:turn.example.com:3478","username":"nestling","credential":"…"}]`.
+On the web, the camera and microphone only work over HTTPS (or on `localhost`).
+The camera phone has to keep the monitor screen open (Android doesn't let apps in the background
+use the camera); dim the screen and keep the phone plugged in.
 
 ### Exporting your data
 

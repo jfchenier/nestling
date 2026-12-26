@@ -17,6 +17,7 @@ import 'baby_book.dart';
 import 'child_form.dart';
 import 'event_form.dart';
 import 'family.dart';
+import 'monitor.dart';
 import 'schedules.dart';
 import 'growth_chart.dart';
 import 'log_screen.dart';
@@ -622,6 +623,7 @@ class _Header extends StatelessWidget {
         _HeaderMenu(
           items: [
             (Icons.notifications_rounded, l10n.familyMedicines, () => open(const SchedulesScreen())),
+            (Icons.videocam_rounded, l10n.monitorTitle, () => open(const MonitorScreen())),
             (Icons.people_rounded, l10n.familyTitle, () => open(const FamilyScreen())),
             (Icons.settings_rounded, l10n.familySettings, () => open(const SettingsScreen())),
           ],

@@ -60,6 +60,11 @@ pub fn api() -> Router<AppState> {
         .route("/families/{id}/children", get(children::list).post(children::create))
         .route("/families/{id}/sync", get(events::sync).post(sync::push))
         .route("/families/{id}/stream", get(insights::stream))
+        .route("/families/{id}/monitor", get(crate::monitor::status))
+        .route(
+            "/families/{id}/monitor/peers/{peer}",
+            get(crate::monitor::inbox).post(crate::monitor::send).layer(DefaultBodyLimit::max(crate::monitor::MAX_MESSAGE)),
+        )
         // Imports can be large (a year of Nara history is several MB).
         .route("/families/{id}/export.csv", get(export::export_csv))
         .route("/families/{id}/import/nara", post(import::import_nara).layer(DefaultBodyLimit::max(IMPORT_LIMIT)))

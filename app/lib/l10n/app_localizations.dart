@@ -3540,6 +3540,180 @@ abstract class AppLocalizations {
   /// **'Mixed'**
   String get milkMixed;
 
+  /// No description provided for @monitorCameraGone.
+  ///
+  /// In en, this message translates to:
+  /// **'The camera is off.'**
+  String get monitorCameraGone;
+
+  /// No description provided for @monitorCameraName.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera name'**
+  String get monitorCameraName;
+
+  /// No description provided for @monitorCameraSince.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · since {time}'**
+  String monitorCameraSince(String name, String time);
+
+  /// No description provided for @monitorCameras.
+  ///
+  /// In en, this message translates to:
+  /// **'Cameras'**
+  String get monitorCameras;
+
+  /// No description provided for @monitorConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting to {name}…'**
+  String monitorConnecting(String name);
+
+  /// No description provided for @monitorDefaultName.
+  ///
+  /// In en, this message translates to:
+  /// **'Nursery'**
+  String get monitorDefaultName;
+
+  /// No description provided for @monitorDim.
+  ///
+  /// In en, this message translates to:
+  /// **'Dim the screen'**
+  String get monitorDim;
+
+  /// No description provided for @monitorFlip.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch camera'**
+  String get monitorFlip;
+
+  /// No description provided for @monitorIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave one phone near the baby as the camera and watch it from another phone of the family. Picture and sound go straight from phone to phone: nothing is recorded or kept.'**
+  String get monitorIntro;
+
+  /// No description provided for @monitorKeepOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep this screen open and the phone plugged in.'**
+  String get monitorKeepOpen;
+
+  /// No description provided for @monitorListening.
+  ///
+  /// In en, this message translates to:
+  /// **'Listening'**
+  String get monitorListening;
+
+  /// No description provided for @monitorLost.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection lost, reconnecting…'**
+  String get monitorLost;
+
+  /// No description provided for @monitorNeedsServer.
+  ///
+  /// In en, this message translates to:
+  /// **'The baby monitor needs a Nestling server: the phones find each other through it.'**
+  String get monitorNeedsServer;
+
+  /// No description provided for @monitorNoAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t use the camera or the microphone. Allow them for Nestling in the phone\'s settings.'**
+  String get monitorNoAccess;
+
+  /// No description provided for @monitorNoCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'No camera is on. On the phone near the baby, open the baby monitor and tap “Use this phone as the camera”.'**
+  String get monitorNoCamera;
+
+  /// No description provided for @monitorOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t reach the server: monitors can\'t find this camera right now.'**
+  String get monitorOffline;
+
+  /// No description provided for @monitorSameNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Both phones must be on the same Wi-Fi (the server has no STUN/TURN server set up).'**
+  String get monitorSameNetwork;
+
+  /// No description provided for @monitorSoundOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Sound off'**
+  String get monitorSoundOff;
+
+  /// No description provided for @monitorSoundOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sound on'**
+  String get monitorSoundOn;
+
+  /// No description provided for @monitorSoundOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Sound only'**
+  String get monitorSoundOnly;
+
+  /// No description provided for @monitorSoundOnlyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'No picture, the phone only listens.'**
+  String get monitorSoundOnlyHint;
+
+  /// No description provided for @monitorStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start the camera'**
+  String get monitorStart;
+
+  /// No description provided for @monitorStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get monitorStop;
+
+  /// No description provided for @monitorTapToWake.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap to light the screen'**
+  String get monitorTapToWake;
+
+  /// No description provided for @monitorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Baby monitor'**
+  String get monitorTitle;
+
+  /// No description provided for @monitorTryAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get monitorTryAgain;
+
+  /// No description provided for @monitorUseAsCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this phone as the camera'**
+  String get monitorUseAsCamera;
+
+  /// No description provided for @monitorWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for a monitor'**
+  String get monitorWaiting;
+
+  /// No description provided for @monitorWatching.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 phone watching} other{{count} phones watching}}'**
+  String monitorWatching(int count);
+
   /// No description provided for @notSet.
   ///
   /// In en, this message translates to:

@@ -29,6 +29,8 @@ dependencies:
   extension_google_sign_in_as_googleapis_auth: ^3.0.0
   image: ^4.10.2
   url_launcher: ^6.3.3
+  flutter_webrtc: ^1.8.0
+  wakelock_plus: ^1.8.2
 
 dev_dependencies:
   flutter_test:

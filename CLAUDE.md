@@ -213,6 +213,12 @@ private URL in code, docs, commits or screenshots. Use `nestling.example.com` an
 - [x] **MCP server for assistants** (`src/mcp.rs`, `src/oauth.rs`, `tests/mcp.rs`): add
       `https://<server>/mcp` as a custom connector in Claude to log by chat or voice. Not yet
       tried with claude.ai against the real server.
+- [x] **Baby monitor** (`src/monitor.rs`, `tests/monitor.rs`; app `app/lib/monitor/`, `screens/monitor.dart`,
+      Home's menu): one phone is the camera, others watch. WebRTC (`flutter_webrtc`) phone to phone; the server
+      only relays signalling through in-memory inboxes (`/families/{id}/monitor/peers/{peer}`, SSE + POST;
+      nothing stored), lists a camera while its inbox is open, hands out `NESTLING_ICE_SERVERS`. Server mode
+      only (serverless says it needs a server). Tested in two headless Chromiums with fake media; not yet
+      on real phones (Android camera/mic permissions, speakerphone, screen kept on with `wakelock_plus`).
 - [ ] Home Assistant integration (HACS, `jfchenier/nestling-homeassistant`): logging actions, timers, sensors; in progress.
 - Note: SSE behind a reverse proxy needs response buffering disabled (the stream sends `X-Accel-Buffering: no`,
   which covers nginx). The app reconnects after 40 s without the 15 s `ping`, on resume, and reloads on reconnect.

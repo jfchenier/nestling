@@ -313,6 +313,26 @@ Feeds and diapers count as daytime by their start time; feed days also carry `br
   while another device started the same kind for the same child keeps the earlier start. Pushing the same batch
   twice changes nothing.
 
+## Baby monitor
+
+One phone of a family is the camera, another (or several) watch it. Video and sound go straight from
+phone to phone (WebRTC); the server only passes the few messages they need to connect and stores nothing.
+Members only (not book viewers or connected apps).
+
+- `GET /families/{id}/monitor` — `{"cameras": [{id, name, user_name, since, audio_only}], "ice_servers": [...]}`.
+  `ice_servers` come from `NESTLING_ICE_SERVERS` (a JSON list of `{"urls", "username"?, "credential"?}`, or
+  comma-separated URLs such as `stun:stun.example.com:3478`). Without them, phones only find each other on the
+  same network; a TURN server is needed for some mobile networks.
+- `GET /families/{id}/monitor/peers/{peer}` — this phone's inbox (Server-Sent Events; `peer` is an id the phone
+  makes up). `event: ready`, then `event: signal` with `{"from", "data"}` per message, `event: ping` every 15 s.
+  `?camera=Nursery` (and `&audio_only=true`) lists the phone as a camera while the stream is open.
+- `POST /families/{id}/monitor/peers/{peer}` — `{"from": "<an inbox of yours>", "data": {…}}` → 204, or 404 when
+  that phone isn't listening.
+
+The app's flow: the monitor opens its inbox and sends `{"type": "hello"}` to the camera; the camera answers with
+`{"type": "offer", "sdp"}`, the monitor with `{"type": "answer", "sdp"}`; both send `{"type": "candidate",
+"candidate", "sdpMid", "sdpMLineIndex"}` as they find them, and `{"type": "bye"}` when they leave.
+
 ## Export
 
 `GET /families/{id}/export.csv` (any member) — everything for the family as CSV, one row per

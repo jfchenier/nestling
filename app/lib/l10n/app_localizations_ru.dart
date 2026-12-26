@@ -2181,6 +2181,114 @@ class AppLocalizationsRu extends AppLocalizations {
   String get milkMixed => 'Смешанное';
 
   @override
+  String get monitorCameraGone => 'Камера выключена.';
+
+  @override
+  String get monitorCameraName => 'Название камеры';
+
+  @override
+  String monitorCameraSince(String name, String time) {
+    return '$name · с $time';
+  }
+
+  @override
+  String get monitorCameras => 'Камеры';
+
+  @override
+  String monitorConnecting(String name) {
+    return 'Подключение к $name…';
+  }
+
+  @override
+  String get monitorDefaultName => 'Детская';
+
+  @override
+  String get monitorDim => 'Затемнить экран';
+
+  @override
+  String get monitorFlip => 'Сменить камеру';
+
+  @override
+  String get monitorIntro =>
+      'Оставьте один телефон рядом с малышом как камеру и смотрите с другого телефона семьи. Изображение и звук идут напрямую с телефона на телефон: ничего не записывается и не хранится.';
+
+  @override
+  String get monitorKeepOpen =>
+      'Не закрывайте этот экран и держите телефон на зарядке.';
+
+  @override
+  String get monitorListening => 'Слушаем';
+
+  @override
+  String get monitorLost => 'Связь потеряна, переподключение…';
+
+  @override
+  String get monitorNeedsServer =>
+      'Видеоняне нужен сервер Nestling: через него телефоны находят друг друга.';
+
+  @override
+  String get monitorNoAccess =>
+      'Не удаётся использовать камеру или микрофон. Разрешите их для Nestling в настройках телефона.';
+
+  @override
+  String get monitorNoCamera =>
+      'Ни одна камера не включена. На телефоне рядом с малышом откройте видеоняню и нажмите «Сделать этот телефон камерой».';
+
+  @override
+  String get monitorOffline =>
+      'Сервер недоступен: другие телефоны сейчас не видят эту камеру.';
+
+  @override
+  String get monitorSameNetwork =>
+      'Оба телефона должны быть в одной сети Wi-Fi (на сервере не настроен STUN/TURN-сервер).';
+
+  @override
+  String get monitorSoundOff => 'Звук выключен';
+
+  @override
+  String get monitorSoundOn => 'Звук включён';
+
+  @override
+  String get monitorSoundOnly => 'Только звук';
+
+  @override
+  String get monitorSoundOnlyHint => 'Без изображения, телефон только слушает.';
+
+  @override
+  String get monitorStart => 'Включить камеру';
+
+  @override
+  String get monitorStop => 'Остановить';
+
+  @override
+  String get monitorTapToWake => 'Нажмите, чтобы включить экран';
+
+  @override
+  String get monitorTitle => 'Видеоняня';
+
+  @override
+  String get monitorTryAgain => 'Повторить';
+
+  @override
+  String get monitorUseAsCamera => 'Сделать этот телефон камерой';
+
+  @override
+  String get monitorWaiting => 'Ждём телефон-монитор';
+
+  @override
+  String monitorWatching(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Смотрят $count телефона',
+      many: 'Смотрят $count телефонов',
+      few: 'Смотрят $count телефона',
+      one: 'Смотрит $count телефон',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get notSet => 'Не задано';
 
   @override

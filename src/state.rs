@@ -58,12 +58,14 @@ pub struct AppState {
     pub limiter: Arc<Limiter>,
     /// Single sign-on through OpenID Connect providers, when set up.
     pub sso: Option<Arc<Sso>>,
+    /// Baby monitor: the phones' signalling inboxes (see `monitor`).
+    pub monitor: Arc<crate::monitor::Hub>,
 }
 
 impl AppState {
     pub fn new(db: SqlitePool, config: Config) -> Self {
         let (changes, _) = broadcast::channel(256);
-        AppState { db, config: Arc::new(config), changes, push: None, limiter: Arc::default(), sso: None }
+        AppState { db, config: Arc::new(config), changes, push: None, limiter: Arc::default(), sso: None, monitor: Arc::default() }
     }
 
     /// Turns on notifications to phones (timer changes are sent from now on).
@@ -72,6 +74,12 @@ impl AppState {
         self.push = Some(push.clone());
         crate::push::spawn(self.clone(), push.clone());
         crate::reminders::spawn(self.clone(), push);
+        self
+    }
+
+    /// STUN/TURN servers for the baby monitor (see `monitor::Hub::ice_servers`).
+    pub fn with_ice_servers(mut self, ice_servers: Vec<serde_json::Value>) -> Self {
+        self.monitor = Arc::new(crate::monitor::Hub::with_ice_servers(ice_servers));
         self
     }
 
