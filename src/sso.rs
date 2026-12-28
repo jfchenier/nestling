@@ -236,23 +236,23 @@ fn b64_sha256(s: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(s.as_bytes()))
 }
 
-/// The origins the web app may be served from: this server's public address, and the address the
-/// request came to (a home-network address while the public one is set, for example).
-fn own_origins(headers: &HeaderMap) -> Vec<String> {
+/// The origins the web app may be served from. With a public address set (`NESTLING_PUBLIC_URL`),
+/// only that one: the forwarded headers can come from the caller, who could otherwise have someone
+/// else's sign-in code sent to a site of their own.
+fn own_origins(headers: &HeaderMap, public_url: Option<&str>) -> Vec<String> {
+    if let Some(url) = public_url {
+        return vec![url.to_string()];
+    }
     let header = |name: &str| {
         headers.get(name).and_then(|v| v.to_str().ok()).and_then(|v| v.split(',').next()).map(str::trim).filter(|v| !v.is_empty())
     };
-    let mut out = vec![crate::oauth::base_url(headers)];
-    if let Some(host) = header("x-forwarded-host").or_else(|| header("host")) {
-        let proto = header("x-forwarded-proto").unwrap_or("http");
-        out.push(format!("{proto}://{host}"));
-    }
-    out
+    let Some(host) = header("x-forwarded-host").or_else(|| header("host")) else { return vec![] };
+    vec![format!("{}://{host}", header("x-forwarded-proto").unwrap_or("http"))]
 }
 
 /// Where the browser may be sent back with a code: a page of this server (the web app), or the
 /// Android app's link. Anything else is refused, so a link can't send a code elsewhere.
-fn valid_return(return_to: &str, headers: &HeaderMap) -> bool {
+fn valid_return(return_to: &str, headers: &HeaderMap, public_url: Option<&str>) -> bool {
     let Ok(url) = Url::parse(return_to) else { return false };
     if return_to.len() > 2000 || url.fragment().is_some() {
         return false;
@@ -261,7 +261,7 @@ fn valid_return(return_to: &str, headers: &HeaderMap) -> bool {
         return true;
     }
     let origin = url.origin().ascii_serialization();
-    matches!(url.scheme(), "http" | "https") && own_origins(headers).iter().any(|o| Url::parse(o).is_ok_and(|u| u.origin().ascii_serialization() == origin))
+    matches!(url.scheme(), "http" | "https") && own_origins(headers, public_url).iter().any(|o| Url::parse(o).is_ok_and(|u| u.origin().ascii_serialization() == origin))
 }
 
 /// A redirect to `url` with `params` added to its query.
@@ -289,7 +289,7 @@ pub struct StartParams {
 
 /// Step 1: remember the sign-in and send the browser to the provider.
 pub async fn start(State(state): State<AppState>, headers: HeaderMap, Query(p): Query<StartParams>) -> Response {
-    if !valid_return(&p.return_to, &headers) {
+    if !valid_return(&p.return_to, &headers, env_var("NESTLING_PUBLIC_URL").as_deref()) {
         return AppError::BadRequest("return_to must be a page of this server or the Nestling app".into()).into_response();
     }
     match start_url(&state, &headers, &p).await {
@@ -644,14 +644,20 @@ mod tests {
         let mut h = HeaderMap::new();
         h.insert("host", "nestling.example.com".parse().unwrap());
         h.insert("x-forwarded-proto", "https".parse().unwrap());
-        assert!(valid_return("https://nestling.example.com/", &h));
-        assert!(valid_return("https://nestling.example.com/?x=1", &h));
-        assert!(valid_return("io.github.jfchenier.nestling://sso", &h));
-        assert!(!valid_return("https://evil.example.com/", &h));
-        assert!(!valid_return("http://nestling.example.com/", &h));
-        assert!(!valid_return("https://nestling.example.com.evil.example.com/", &h));
-        assert!(!valid_return("javascript:alert(1)", &h));
-        assert!(!valid_return("https://nestling.example.com/#x", &h));
+        assert!(valid_return("https://nestling.example.com/", &h, None));
+        assert!(valid_return("https://nestling.example.com/?x=1", &h, None));
+        assert!(valid_return("io.github.jfchenier.nestling://sso", &h, None));
+        assert!(!valid_return("https://evil.example.com/", &h, None));
+        assert!(!valid_return("http://nestling.example.com/", &h, None));
+        assert!(!valid_return("https://nestling.example.com.evil.example.com/", &h, None));
+        assert!(!valid_return("javascript:alert(1)", &h, None));
+        assert!(!valid_return("https://nestling.example.com/#x", &h, None));
+        // The caller's headers count for nothing once the public address is known.
+        h.insert("x-forwarded-host", "evil.example".parse().unwrap());
+        let public = Some("https://nestling.example.com");
+        assert!(!valid_return("https://evil.example/", &h, public));
+        assert!(valid_return("https://nestling.example.com/", &h, public));
+        assert!(valid_return("io.github.jfchenier.nestling://sso", &h, public));
     }
 
     #[test]
